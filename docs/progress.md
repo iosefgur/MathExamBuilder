@@ -27,6 +27,12 @@ Detailed plan and per-phase notes: [PLAN.md](PLAN.md).
   - Runs automatically after each extraction and on the worker's hourly pass (backfill).
   - MCP `upsert_exercise_db` for the vision-extractor agent: normalizes, validates LaTeX, saves diagrams, sets pending_review, indexes.
   - First run: 173 embedded, 29 retagged, 2 near-duplicates (#163 = #162, the split Q1 of Bagrut file [3]; #164 = #143, the same Bagrut question in the מיקוד file).
+- **Phase 4, review tools (2026-11-30):** `mathexam/review.py`, migration 007 (`reviewed_at`), 4 MCP tools.
+  - `list_review_queue` with filters: flagged, clean, near_duplicates, invalid_latex, with_diagrams, missing_or_invalid_tags.
+  - `get_exercise(include_source)`: DOCX paragraphs matched to the exercise (native route) or the page images it came from (vision route), as Windows paths.
+  - `update_exercise` enforces the rules: approval needs valid LaTeX + domain; reextract/reject need a note; tags validated against the taxonomy; reviewer tags are locked (classifier uses `lock_tags=false`); text edits rebuild the vector.
+  - `bulk_approve`: unflagged, valid, non-duplicate Word-native exercises only, after a 1-in-10 sample (first call is a dry run).
+  - Current queue: 173 pending, 20 flagged, 11 with missing/invalid tags, 2 near-duplicates, 85 with diagrams.
 - **Data so far:** 4 files extracted (173 exercises, all pending review, all indexed). NAS folders 371 + 372 were robocopied to `library\nas` and registered: 232 files are queued.
 
 ## Key decisions
@@ -54,7 +60,7 @@ Detailed plan and per-phase notes: [PLAN.md](PLAN.md).
 
 ## Next steps
 1. **Phase 3 "done when"** depends on quota: the full library ingested, then an `ingestion-watcher` summary check.
-2. **Phase 4:** review tools (`list_review_queue`, `get_exercise`, `update_exercise`, `bulk_approve`), with the `extraction-reviewer` agent. `update_exercise` must clear the vector (the trigger does) and re-run the near-duplicate check.
+2. **Phase 4 "done when":** run `curriculum-classifier` and `extraction-reviewer` over the 173 pending exercises until each is approved, duplicate or needs_reextract.
 3. **Phase 5:** RTL Word compiler (OMML via MML2OMML.XSL). Then phase 6: hybrid search and the exam-building flow.
 4. **Optional:**
    - Evaluate the flash-lite models as an extra free quota.

@@ -159,8 +159,8 @@ def extract_file(file_id: int, route: str = "auto", force: bool = False) -> dict
 
 @mcp.tool()
 def render_doc_to_images(file_id: int) -> dict:
-    """Render a registered file's pages to 200-DPI PNGs (Word files via LibreOffice) and return their paths,
-    so they can be viewed with Read."""
+    """Render a registered file's pages to 200-DPI PNGs (Word files via LibreOffice). Returns container paths
+    (`pages`, for the other tools) and Windows paths (`read_paths`, to view with Read)."""
     from mathexam.config import get_settings
     from mathexam.extract.images import render_pages
     with connect() as conn:
@@ -168,8 +168,9 @@ def render_doc_to_images(file_id: int) -> dict:
     if not f or not f["staged_path"]:
         return {"error": f"file {file_id} not found or not staged"}
     from pathlib import Path
+    from mathexam.review import host_path
     pages = render_pages(Path(f["staged_path"]), get_settings().data_dir / "pages" / f["sha256"][:16])
-    return {"file_id": file_id, "pages": [str(p) for p in pages]}
+    return {"file_id": file_id, "pages": [str(p) for p in pages], "read_paths": [host_path(p) for p in pages]}
 
 
 @mcp.tool()
@@ -248,6 +249,83 @@ def upsert_exercise_db(source_file_id: int, hebrew_latex_text: str, exercise_id:
                                confidence=confidence, notes=notes, **fields)
     except UpsertError as e:
         return {"error": str(e)}
+
+
+# ------------------------------------------------------------------ phase 4
+def _review_call(fn, *args, **kwargs) -> dict:
+    from mathexam.review import ReviewError
+    try:
+        return fn(*args, **kwargs)
+    except ReviewError as e:
+        return {"error": str(e)}
+
+
+@mcp.tool()
+def list_review_queue(status: str = "pending_review", filter: str = "all", file_id: int | None = None,
+                      job_id: int | None = None, limit: int = 20, offset: int = 0) -> dict:
+    """List exercises for review with a 160-character preview, tags and review notes, ordered by file and position.
+
+    status: pending_review (default) | approved | needs_reextract | duplicate | rejected
+    filter: all | flagged (needs_review) | clean | near_duplicates | invalid_latex | with_diagrams |
+            missing_or_invalid_tags
+    file_id / job_id: limit to one source file or ingestion job. limit: up to 100; page with offset.
+    Also returns totals by status, the number of flagged pending exercises and the matching count.
+    """
+    from mathexam.review import list_review_queue as _list
+    return _review_call(_list, status, filter, file_id, job_id, limit, offset)
+
+
+@mcp.tool()
+def get_exercise(exercise_id: int, include_source: bool = False) -> dict:
+    """The full exercise: text, solution, sub-points, tags, review notes, diagrams (Windows paths to open with
+    Read), a LaTeX check, and the near-duplicate it matches (with its text).
+
+    include_source: also the source to compare against. Word files extracted natively give the matching
+    paragraphs ("docx_snippet", with paths of the images they reference); PDFs, images and garbled Word files
+    give the page images of the pages it was extracted from ("page_images"). Open them with Read.
+    """
+    from mathexam.review import get_exercise as _get
+    return _review_call(_get, exercise_id, include_source)
+
+
+@mcp.tool()
+def update_exercise(exercise_id: int, status: str | None = None, review_note: str | None = None,
+                    duplicate_of: int | None = None, hebrew_latex_text: str | None = None,
+                    solution_text: str | None = None, source_question_no: str | None = None,
+                    source_ref: str | None = None, total_points: int | None = None,
+                    sub_points: list[dict] | None = None, grade: int | None = None, level: str | None = None,
+                    bagrut_code: str | None = None, domain: str | None = None, topics: list[str] | None = None,
+                    difficulty: int | None = None, lock_tags: bool = True) -> dict:
+    """Fix an exercise and/or record a review decision. Only the fields you pass change.
+
+    status: approved (LaTeX must be valid and a domain set; clears the near-duplicate flag) |
+            duplicate (needs duplicate_of, or uses the near_duplicate_of match) |
+            needs_reextract / rejected (need a review_note saying what's wrong) | pending_review.
+    Tags are validated against the israeli-math-curriculum codes (an invalid value is an error, not stored).
+    Setting bagrut_code also sets the matching level. lock_tags (default true): tags you set are locked
+    against automatic retagging; the curriculum-classifier passes lock_tags=false and can't change locked tags.
+    A text, topics or domain change rebuilds the search vector and re-runs the near-duplicate check.
+    """
+    from mathexam.review import update_exercise as _update
+    changes = {"hebrew_latex_text": hebrew_latex_text, "solution_text": solution_text,
+               "source_question_no": source_question_no, "source_ref": source_ref, "total_points": total_points,
+               "sub_points": sub_points, "grade": grade, "level": level, "bagrut_code": bagrut_code,
+               "domain": domain, "topics": topics, "difficulty": difficulty}
+    return _review_call(_update, exercise_id, status=status, review_note=review_note, duplicate_of=duplicate_of,
+                        lock_tags=lock_tags, **changes)
+
+
+@mcp.tool()
+def bulk_approve(job_id: int | None = None, file_id: int | None = None, sample_checked: bool = False) -> dict:
+    """Approve all trusted exercises of an ingestion job or a source file at once: natively extracted Word
+    exercises that are unflagged, have valid LaTeX and a domain, and aren't near-duplicates.
+
+    First call without sample_checked: nothing changes; it returns the eligible count and a 1-in-10 sample.
+    Review the sample (get_exercise with include_source=true), fix or flag problems, then call again with
+    sample_checked=true. PDF/image sources and flagged exercises always need one-by-one review.
+    """
+    from mathexam.review import bulk_approve as _bulk
+    return _review_call(_bulk, job_id, file_id, sample_checked)
 
 
 if __name__ == "__main__":

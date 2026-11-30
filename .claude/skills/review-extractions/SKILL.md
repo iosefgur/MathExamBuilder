@@ -9,13 +9,15 @@ Only `status = 'approved'` exercises appear in exam search by default.
 This step is how exercises from `pending_review` get there.
 
 ## Per exercise
-1. Call `get_exercise(id, include_source=true)`. It returns the text, metadata, diagram paths, and the source page image or DOCX snippet.
+0. Pick work with `list_review_queue(filter=...)`: `flagged` and `near_duplicates` first, then `with_diagrams`, then `clean`. Page with `offset`.
+1. Call `get_exercise(id, include_source=true)`. It returns the text, metadata, diagram paths, the near-duplicate's text, and the source: page images (PDF/scans) or the matching DOCX paragraphs plus their images. All paths are Windows paths for Read.
 2. Check:
    - **Text:** matches the source, has no missing sub-questions, and the Hebrew isn't reversed. Run `validate_latex` on the text.
    - **Boundaries:** it's one complete question. Not two merged, not half of one.
    - **Diagrams:** every one that's referenced is attached, cropped tightly, and isn't cut off. Open the image with Read to look at it.
    - **Metadata:** codes are valid for `israeli-math-curriculum`, the grade and level match the questionnaire, and the difficulty is reasonable.
-   - **Duplicates:** if `near_duplicate_of` is set, compare the two. If it really is a duplicate, call `update_exercise(id, status='duplicate')`.
+   - **Duplicates:** if `near_duplicate_of` is set, compare the two. If it really is a duplicate, call `update_exercise(id, status='duplicate')`. If not, approving clears the flag. For a duplicate the tool didn't catch, pass `duplicate_of=<id>`.
+   - The tool enforces: approval needs valid LaTeX and a domain; `needs_reextract`/`rejected` need a `review_note`; tag values outside the taxonomy are rejected. Tags you set are locked against automatic retagging.
 3. Act:
    - If it's correct, call `update_exercise(id, status='approved')`.
    - If the fix is small (a typo, LaTeX, a tag), call `update_exercise(id, fields..., status='approved')`. The search vector is rebuilt automatically.
