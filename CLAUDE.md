@@ -71,6 +71,6 @@ Skills:
 
 ## Domain rules
 - Index Hebrew only. Skip Russian versions ("רוסית").
-- Questionnaire 183 is 35183, 4 יח"ל. 172/173 are unmapped: flag them, never guess.
+- Questionnaire 183 is 35183, 4 יח"ל. 172 is 35172, 3 יח"ל. 173 is unmapped: flag it, never guess.
 - Top-level NAS folder = questionnaire code. `Nushaot` holds formula sheets, not exercises.
 - Exercises from scrambled (PDF-to-Word) sources are always flagged for review.

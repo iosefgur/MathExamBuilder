@@ -50,8 +50,8 @@ Detailed plan and per-phase notes: [PLAN.md](PLAN.md).
 2. **Throughput:** about 20 requests/day per model. `gemini-3.8-flash` often returns 503, so priority 10 needs roughly 3–6 weeks.
 3. **Bagrut file [3]:** its old exercises have a split Q1 and a wrong year. It's requeued at priority 5 for re-extraction.
 4. **Tags:**
-   - Questionnaires 172/173 aren't mapped, and the seed Bagrut codes are unverified.
-   - The LLM tagged 11 exercises with `35172` (not in `ref_bagrut`, flagged). 35381 has no typical grade, so its grades stay as extracted (10/11/12).
+   - 172 = 35172, U3 (user, 2026-11-30; migration 008). 173 isn't mapped, and the other seed Bagrut codes are unverified.
+   - 35172 and 35381 have no typical grade, so their grades stay as extracted.
 5. **Minor:**
    - `progress` shows `updated_at` as the extraction time (priority updates also change it).
    - The worker's startup could release a claim that a CLI run currently holds.

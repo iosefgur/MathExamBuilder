@@ -76,6 +76,7 @@ EXAM מבחן · MOCK מתכונת · BAGRUT בגרות · WORKSHEET דף עבו
 
 ### Codes from the NAS library
 - `183` → `35183`, level **U4** (confirmed by the user on 2026-11-29). Example: "עבודה להגשה שאלון 183 (תלמידי 4 יחל)".
+- `172` → `35172`, level **U3** (confirmed by the user on 2026-11-30). No fixed grade.
 - `173` is **not mapped yet** (it's a top-level NAS folder). Store the raw value `173`, set `needs_review = true`, and don't guess the level.
 
 ## Language

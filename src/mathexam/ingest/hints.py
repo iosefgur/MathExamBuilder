@@ -10,7 +10,7 @@ import re
 from pathlib import PurePosixPath
 
 # 3-digit questionnaire numbers that get the '35' prefix, and old codes kept as they are.
-KNOWN3_PREFIXED = {"173", "182", "183", "371", "372", "381", "382",
+KNOWN3_PREFIXED = {"172", "173", "182", "183", "371", "372", "381", "382",
                    "471", "472", "481", "482", "571", "572", "581", "582"}
 LEGACY3 = {"801", "802", "803", "804", "805", "806", "807"}
 
