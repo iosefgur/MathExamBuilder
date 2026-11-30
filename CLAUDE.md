@@ -22,6 +22,7 @@ You orchestrate an Israeli math exercise bank and exam builder. Talk to the user
   - `python -m mathexam.eval` (golden set: `tests/golden/expected.json`)
   - `python scripts/mcp_call.py <tool> '<json>'`
 - Progress: `scripts/progress.ps1 [-Follow]`.
+- Deployment package: `python scripts/package.py [--offline] [--with-sources]` (host; writes `dist/mathexam-<date>-<commit>.zip`). It contains the code, a DB snapshot, the diagrams, `install.ps1`/`install.sh` and a README (templates in `scripts/deploy/`). Secrets are never packaged, and a scan enforces it. On the target: `install.ps1 [-WebPort] [-DbPort] [-ProjectName] [-ReplaceData]`.
 - Web app: `src/mathexam/web/` (`app.py` API: `/api/meta`, `/api/search`, `/api/exercise/{id}`, `/api/diagram/{id}/{n}`, `/api/compile`, `/api/exports/...`; `static/` UI). Edits to static files are live; Python edits need `docker compose restart web`.
 - Paths inside the container:
   - `/mnt/library` is `library\`. `library\nas\` holds the robocopy copies of NAS folders, registered under their NAS addresses.
@@ -43,6 +44,7 @@ You orchestrate an Israeli math exercise bank and exam builder. Talk to the user
 | `extraction-reviewer` | sonnet | Checking and approving exercises |
 | `exam-architect` | sonnet | Search, selection and compiling the exam |
 | `test-runner` | haiku | Tests and health checks |
+| `deploy-packager` | sonnet | Building an install package for another computer, then test-installing it side by side |
 
 Skills:
 - `ingest-exams` (Workflow A) and `build-exam` (Workflow B).

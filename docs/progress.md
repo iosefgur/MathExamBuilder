@@ -17,6 +17,8 @@ Full plan: [PLAN.md](PLAN.md). Branch `phase-3-indexing`. Phases 5–6 are commi
   - Exercise dialog (`#ex=ID` link).
   - Exam basket: drag to reorder, points, header, Word export with download links and page previews.
   - Checked end to end in headless Edge on desktop and mobile.
+- **Deployment:** `scripts/package.py` builds a package (standard about 15 MB; `--offline` adds Docker images and bge-m3). Target install: `install.ps1`/`install.sh`. The `deploy-packager` agent builds, scans and test-installs side by side (verified: 214 exercises, hybrid search, Word export with preview, then removed).
+- **GitHub:** public repo https://github.com/iosefgur/MathExamBuilder (`main` and `phase-3-indexing`). Before the first push, the history was rewritten to replace local details (NAS IP, NAS name, personal folder path, NAS user name, a teacher's name) with placeholders. The real values stay only in the local `.env`.
 - **Tests:** 76 pass.
 
 ## Data
