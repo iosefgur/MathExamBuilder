@@ -14,15 +14,30 @@
    powershell -ExecutionPolicy Bypass -File install.ps1
    ```
    **Mac/Linux:** `./install.sh`
-3. בסוף ההתקנה הדפדפן נפתח בכתובת **http://localhost:8790**.
+3. בסוף ההתקנה הדפדפן נפתח בכתובת **http://localhost:8790**, ועל שולחן העבודה נוצר קיצור דרך בשם **MathExamBuilder**.
 
 אם הפורט תפוס, בחרו פורט אחר: `install.ps1 -WebPort 8800`.
 
 ## שימוש יומיומי
-- המערכת עולה מחדש אוטומטית יחד עם Docker Desktop.
-- **עצירה:** `docker compose --project-directory app stop`
-- **הפעלה:** `docker compose --project-directory app up -d`
+- **הפעלה:** לחיצה כפולה על קיצור הדרך **MathExamBuilder** בשולחן העבודה, או על `Start MathExamBuilder.cmd` בתיקייה. הסקריפט:
+  - מפעיל את Docker Desktop אם הוא סגור;
+  - מעלה את המערכת;
+  - פותח את הדפדפן.
+- **עצירה:** `Stop MathExamBuilder.cmd`. המאגר נשמר.
+- **בדיקת מצב:** `powershell -ExecutionPolicy Bypass -File start.ps1 -Status`
 - הקבצים שיוצרים נשמרים בתיקייה `app\data\exports`.
+
+## אם הדפדפן מציג "localhost refused to connect"
+הריצו את `Start MathExamBuilder.cmd`. אם יש תקלה, החלון יישאר פתוח ויציג:
+- את מצב הרכיבים;
+- את יומן השגיאות;
+- הצעה לתיקון.
+
+הסיבות הנפוצות:
+- Docker Desktop סגור.
+- הפורט תפוס. אפשר לשנות את `WEB_HOST_PORT` בקובץ `app\.env`.
+- הכונן לא משותף עם Docker. מתקנים ב־Docker Desktop: Settings ← Resources ← File sharing.
+- הדפדפן פתוח במחשב אחר. המערכת זמינה רק במחשב שבו היא מותקנת.
 
 ## עדכון לגרסה חדשה
 פתחו את החבילה החדשה לתיקייה חדשה והריצו בה `install.ps1`.
@@ -45,6 +60,7 @@ docker compose --project-directory app down -v
 ## English summary
 - **Requirements:** Docker Desktop, 8 GB RAM, internet unless the package includes `images/`.
 - **Install:** unzip the package, then run `powershell -ExecutionPolicy Bypass -File install.ps1` (Windows) or `./install.sh`. Open http://localhost:8790.
+- **Daily use:** `Start MathExamBuilder.cmd` (or the desktop shortcut) and `Stop MathExamBuilder.cmd`; on Mac/Linux `./start.sh [stop|status]`. On failure, start prints the container status, the web log and a hint.
 - **Options:** `-WebPort`, `-DbPort`, `-ProjectName` and `-ReplaceData`, which overwrites the existing database.
 - **Uninstall:** `docker compose --project-directory app down -v`.
 - **Secrets:** none are included. Put a Gemini key in `app/.secrets/` only if you need extraction.

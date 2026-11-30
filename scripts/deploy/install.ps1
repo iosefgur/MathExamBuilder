@@ -8,6 +8,7 @@
       -ProjectName mathexam  Docker Compose project name (use another name for a side-by-side test install)
       -ReplaceData         overwrite an existing database with the package snapshot
       -NoBrowser           don't open the browser at the end
+      -NoShortcut          don't create the desktop shortcut
   Re-running is safe: an existing database is kept unless -ReplaceData is given.
 #>
 param(
@@ -15,7 +16,8 @@ param(
     [int]$DbPort = 55432,
     [string]$ProjectName = "mathexam",
     [switch]$ReplaceData,
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    [switch]$NoShortcut
 )
 $ErrorActionPreference = 'Continue'  # native tools write warnings to stderr; failures are checked via $LASTEXITCODE
 $Pkg = $PSScriptRoot
@@ -115,17 +117,19 @@ Write-Host "bge-m3 ready."
 # ------------------------------------------------------------------ app
 Step "Starting the app"
 if ($offline) { Dc up -d --no-build } else { Dc up -d }
-$url = "http://localhost:$WebPort"
-$ok = $false
-for ($i = 0; $i -lt 60; $i++) {
-    try { $r = Invoke-WebRequest "$url/api/meta" -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch { }
-    Start-Sleep -Seconds 2
-}
-if (-not $ok) { Fail "The web app didn't answer at $url (docker compose --project-directory `"$App`" logs web)" }
-$meta = (Invoke-WebRequest "$url/api/meta" -UseBasicParsing).Content | ConvertFrom-Json
+& (Join-Path $Pkg 'start.ps1') -NoBrowser:$NoBrowser
+if ($LASTEXITCODE -ne 0) { Fail "The app did not start (diagnosis above)." }
 
-Write-Host "`nOK: MathExamBuilder is running: $url  ($($meta.total) exercises)" -ForegroundColor Green
-Write-Host "  Stop:      docker compose --project-directory `"$App`" stop"
-Write-Host "  Start:     docker compose --project-directory `"$App`" up -d"
-Write-Host "  Uninstall: docker compose --project-directory `"$App`" down -v   (deletes the database)"
-if (-not $NoBrowser) { Start-Process $url }
+if (-not $NoShortcut) {
+    try {
+        $sh = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'MathExamBuilder.lnk'))
+        $sh.TargetPath = Join-Path $Pkg 'Start MathExamBuilder.cmd'
+        $sh.WorkingDirectory = $Pkg
+        $sh.IconLocation = "$env:SystemRoot\System32\shell32.dll,165"
+        $sh.Save()
+        Write-Host "Desktop shortcut created: MathExamBuilder"
+    } catch { Write-Host "Could not create a desktop shortcut: $($_.Exception.Message)" -ForegroundColor Yellow }
+}
+Write-Host ""
+Write-Host "Daily use: double-click 'Start MathExamBuilder' (desktop shortcut) or 'Stop MathExamBuilder' in $Pkg"
+Write-Host "Uninstall: docker compose --project-directory `"$App`" down -v   (deletes the database)"

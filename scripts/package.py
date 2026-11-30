@@ -10,7 +10,7 @@ Output: dist/mathexam-<date>-<commit>/ and a .zip of it, containing
     app/data/       diagrams (and sources with --with-sources)
     db/             mathexam.dump (pg_dump -Fc)
     images/         (offline) app image + postgres + ollama images, ollama-bge-m3.tar
-    install.ps1, install.sh, README.md, MANIFEST.json
+    install.ps1, install.sh, start.ps1/start.sh, "Start/Stop MathExamBuilder.cmd", README.md, MANIFEST.json
 Never packaged: the secrets folder, .env, library/, exports, credentials of any kind. A final scan fails the
 build if anything secret-looking slipped in.
 """
@@ -161,7 +161,8 @@ def save_images(img_dir: Path) -> list[str]:
 
 def write_meta(pkg: Path, info: dict) -> None:
     step("Install scripts, README, manifest")
-    for name in ("install.ps1", "install.sh", "README.md"):
+    for name in ("install.ps1", "install.sh", "start.ps1", "start.sh", "Start MathExamBuilder.cmd",
+                 "Stop MathExamBuilder.cmd", "README.md"):
         shutil.copy2(TEMPLATES / name, pkg / name)
     files = {str(p.relative_to(pkg)).replace(os.sep, "/"): sha256(p)
              for p in sorted(pkg.rglob("*")) if p.is_file() and p.name != "MANIFEST.json"
