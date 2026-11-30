@@ -32,10 +32,11 @@ Run the command from the host, in the project root, with a 10-minute timeout (up
 ## 5. Test-install side by side (don't skip this)
 Install the unzipped folder under a separate project name and separate ports, so the user's running system isn't touched:
 ```
-powershell -ExecutionPolicy Bypass -File <folder>\install.ps1 -ProjectName mathexam-pkgtest -WebPort 8791 -DbPort 55433 -NoBrowser
+powershell -ExecutionPolicy Bypass -File <folder>\install.ps1 -ProjectName mathexam-pkgtest -WebPort 8791 -DbPort 55433 -NoBrowser -NoShortcut
 ```
 - Check `http://localhost:8791/api/meta`: `total` must equal the manifest's exercise count.
 - Run a search: `/api/search?q=...` should return results with `matched_by.vector`, which shows bge-m3 works.
+- Check the launcher: `start.ps1 -Status` exits with 0, and `start.ps1 -Stop` followed by `start.ps1 -NoBrowser` brings it back.
 - Then remove the test install completely:
   - `docker compose --project-directory <folder>\app down -v`
   - `docker image rm mathexam-pkgtest-mcp mathexam-pkgtest-web`
@@ -49,5 +50,5 @@ powershell -ExecutionPolicy Bypass -File <folder>\install.ps1 -ProjectName mathe
   1. Install Docker Desktop.
   2. Unzip the package to a permanent folder.
   3. Run `powershell -ExecutionPolicy Bypass -File install.ps1`.
-  4. Open http://localhost:8790.
+  4. Open http://localhost:8790. Afterwards, use the **MathExamBuilder** desktop shortcut (`Start MathExamBuilder.cmd`).
 - Mention `-ReplaceData` for updates, and that a Gemini key is needed only for extracting new exams.
