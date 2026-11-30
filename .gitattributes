@@ -1,8 +1,4 @@
-# The working copy is bind-mounted into Linux containers: keep LF line endings everywhere,
-# except Windows-only PowerShell scripts.
-* text=auto eol=lf
-*.ps1 text eol=crlf
-*.png binary
-*.jpg binary
-*.pdf binary
-*.docx binary
+# Line endings for scripts that run on other computers
+*.sh   text eol=lf
+*.cmd  text eol=crlf
+*.ps1  text eol=crlf
