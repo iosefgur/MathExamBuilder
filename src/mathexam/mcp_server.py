@@ -1,0 +1,217 @@
+"""MCP server `hebrew-math-skills` (stdio).
+
+Started by Claude Code via .mcp.json:
+    docker compose exec -T mcp python -m mathexam.mcp_server
+Tools are added phase by phase; see docs/PLAN.md.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from mcp.server.fastmcp import FastMCP
+
+from mathexam.db import connect
+
+mcp = FastMCP("hebrew-math-skills", log_level="WARNING")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # keep per-request logs out of the MCP session
+
+
+def _job_view(job: dict | None) -> dict | None:
+    """A compact job record for agents: counts plus a few samples."""
+    if job is None:
+        return None
+    stats = job.get("stats") or {}
+    return {
+        "job_id": job["id"], "status": job["status"], "source": job["source_uri"],
+        "source_kind": job["source_kind"], "dry_run": job["dry_run"], "options": job["options"],
+        "error": job["error"], "created_at": job["created_at"], "finished_at": job["finished_at"],
+        "elapsed_sec": stats.get("elapsed_sec"), "phase": stats.get("phase"), "counts": stats.get("counts", {}),
+        "samples": stats.get("samples", {}), "extraction": stats.get("extraction"),
+    }
+
+
+# ------------------------------------------------------------------ phase 0
+@mcp.tool()
+def health() -> dict:
+    """Report system status: database and migrations, embedding model, NAS mount, local library,
+    pandoc/LibreOffice, and whether credentials are present (never their contents)."""
+    from mathexam.health import health as _health
+    return _health()
+
+
+@mcp.tool()
+def check_file_hash(sha256: str) -> dict:
+    """Check whether a file (by SHA-256) is already registered. Returns its status and the locations it was seen at."""
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT id, status, file_name FROM source_files WHERE sha256 = %s", (sha256.lower(),)
+        ).fetchone()
+        if not row:
+            return {"known": False}
+        locs = [r["source_uri"] for r in conn.execute(
+            "SELECT source_uri FROM source_file_locations WHERE source_file_id = %s", (row["id"],))]
+    return {"known": True, **row, "locations": locs}
+
+
+# ------------------------------------------------------------------ phase 1
+@mcp.tool()
+def run_ingestion(source: str, dry_run: bool = False, retry_failed: bool = False, extract: bool = True,
+                  priority: int | None = None, wait_seconds: int = 30) -> dict:
+    """Queue an ingestion job for a source and wait up to `wait_seconds` for it to finish.
+
+    source: a Google Drive folder URL, 'library' (the local samples folder), 'nas' (the NAS exam library),
+            a Windows path under the project's library folder, or a UNC path under \\\\MY-NAS\\projects.
+    dry_run: count only (new / duplicate / known / skipped by reason) and change nothing. Always do this first.
+    retry_failed: also re-stage files that failed before.
+    extract: after registering/staging, extract exercises from this source's staged files (uses the LLM budget).
+    priority: extraction priority for this source's files (lower = sooner; default 100). The worker spends
+              leftover daily quota on the backlog by priority about once an hour.
+    Returns the job with counts and samples. If status is still 'queued' or 'running', poll
+    ingestion_status(job_id) later. Don't poll in a tight loop.
+    """
+    from mathexam.ingest import jobs
+    job = jobs.enqueue(source, dry_run=dry_run, retry_failed=retry_failed, extract=extract, priority=priority)
+    return _job_view(jobs.wait(job["id"], max(0, min(wait_seconds, 120))))
+
+
+@mcp.tool()
+def ingestion_status(job_id: int | None = None) -> dict:
+    """Status, counts and samples for one ingestion job, or the 5 most recent jobs if job_id is omitted."""
+    from mathexam.ingest import jobs
+    if job_id is not None:
+        return _job_view(jobs.get(job_id)) or {"error": f"job {job_id} not found"}
+    return {"jobs": [_job_view(j) for j in jobs.recent(5)]}
+
+
+@mcp.tool()
+def list_source_files(status: str | None = None, path_contains: str | None = None, limit: int = 50) -> dict:
+    """List registered source files with their status, hints and locations.
+
+    status: new | staged | extracted | indexed | failed (optional filter)
+    path_contains: substring of a location path or Drive link (optional, case-insensitive)
+    """
+    limit = max(1, min(limit, 200))
+    where, params = ["true"], []
+    if status:
+        where.append("f.status = %s")
+        params.append(status)
+    if path_contains:
+        where.append("EXISTS (SELECT 1 FROM source_file_locations x WHERE x.source_file_id = f.id"
+                     " AND (x.source_uri ILIKE %s OR x.rel_path ILIKE %s))")
+        params += [f"%{path_contains}%"] * 2
+    sql = f"""
+        SELECT f.id, f.file_name, f.file_ext, f.status, f.error, f.hints, f.size_bytes,
+               array_agg(l.source_uri ORDER BY l.id) AS locations
+          FROM source_files f JOIN source_file_locations l ON l.source_file_id = f.id
+         WHERE {' AND '.join(where)}
+         GROUP BY f.id ORDER BY f.id LIMIT %s"""
+    with connect() as conn:
+        rows = conn.execute(sql, (*params, limit)).fetchall()
+        totals = {r["status"]: r["n"] for r in conn.execute(
+            "SELECT status, count(*) AS n FROM source_files GROUP BY status")}
+    return {"totals_by_status": totals, "files": rows}
+
+
+# ------------------------------------------------------------------ phase 2
+@mcp.tool()
+def extraction_queue() -> dict:
+    """The extraction backlog and today's LLM quota use: files by status, staged files by priority (with an
+    estimated request count), requests used today per model, and models whose daily quota is exhausted."""
+    from mathexam.llm.base import quota_day
+    with connect() as conn:
+        by_status = {r["status"]: r["n"] for r in conn.execute(
+            "SELECT status, count(*) AS n FROM source_files GROUP BY status")}
+        queue = conn.execute(
+            "SELECT priority, count(*) AS files, sum(size_bytes) AS bytes,"
+            "       sum(CASE WHEN file_ext IN ('.pdf') THEN 1 ELSE 0 END) AS pdfs"
+            "  FROM source_files WHERE status IN ('staged', 'extracting') GROUP BY priority ORDER BY priority"
+        ).fetchall()
+        usage = conn.execute("SELECT model, requests, input_tokens, output_tokens FROM llm_usage"
+                             " WHERE day = %s AND provider = 'gemini' ORDER BY model",
+                             (quota_day("gemini"),)).fetchall()
+    for q in queue:  # rough: ~2 requests per Word file, ~4 per PDF
+        q["est_requests"] = 2 * (q["files"] - q["pdfs"]) + 4 * q["pdfs"]
+    return {"files_by_status": by_status, "staged_by_priority": queue, "gemini_usage_today": usage,
+            "note": "Free-tier quota is about 20 requests per model per day; it resets at midnight Pacific time."}
+
+
+@mcp.tool()
+def set_priority(path_pattern: str, priority: int, min_pages: int | None = None) -> dict:
+    """Set the extraction priority (lower = sooner; default 100) of registered files whose location path
+    matches `path_pattern` (case-insensitive regex on the path relative to the library, e.g. 'חוברת|אוסף').
+    min_pages: only PDFs with at least this many pages (e.g. 40, to push large compilations back)."""
+    from mathexam.ingest.priority import set_priority as _set
+    return _set(path_pattern, priority, min_pages)
+
+
+@mcp.tool()
+def extract_file(file_id: int, route: str = "auto", force: bool = False) -> dict:
+    """(Re-)extract exercises from one registered, staged file and store them as pending_review.
+
+    route: auto (native for clean Word files, page-vision for PDFs/images/garbled Word) | native | vision.
+    force: also replace exercises that were already approved.
+    Uses the LLM budget: about 1 request per 14K characters (native) or per 3 pages (vision).
+    """
+    from mathexam.extract.run import extract_file as _extract
+    return _extract(file_id, route=route, force=force)
+
+
+@mcp.tool()
+def render_doc_to_images(file_id: int) -> dict:
+    """Render a registered file's pages to 200-DPI PNGs (Word files via LibreOffice) and return their paths,
+    so they can be viewed with Read."""
+    from mathexam.config import get_settings
+    from mathexam.extract.images import render_pages
+    with connect() as conn:
+        f = conn.execute("SELECT sha256, staged_path FROM source_files WHERE id = %s", (file_id,)).fetchone()
+    if not f or not f["staged_path"]:
+        return {"error": f"file {file_id} not found or not staged"}
+    from pathlib import Path
+    pages = render_pages(Path(f["staged_path"]), get_settings().data_dir / "pages" / f["sha256"][:16])
+    return {"file_id": file_id, "pages": [str(p) for p in pages]}
+
+
+@mcp.tool()
+def extract_hebrew_math_page(page_image_path: str, file_name: str = "", hints: dict | None = None) -> dict:
+    """Run the vision extraction on one page image and return the exercises JSON (nothing is saved).
+    Diagram bboxes are [ymin, xmin, ymax, xmax] normalized to 0-1000 within the page."""
+    from pathlib import Path
+
+    from mathexam.extract import images, prompts
+    from mathexam.extract.schema import ExtractionResult
+    from mathexam.llm import ImagePart, TextPart, get_provider
+    prepared = images.llm_png(Path(page_image_path))
+    if prepared is None:
+        return {"error": "image not readable or too small"}
+    parts = [TextPart(prompts.VISION_MODE),
+             TextPart(prompts.context_block(file_name or Path(page_image_path).name, "", hints or {}, "page 1 of 1",
+                                            None)),
+             TextPart("[PAGE 1]"), ImagePart(prepared[0])]
+    result, meta = get_provider().generate(parts, ExtractionResult, prompts.SYSTEM)
+    return {"meta": meta, **result.model_dump()}
+
+
+@mcp.tool()
+def crop_diagram_image(page_image_path: str, bbox: list[int], output_path: str) -> dict:
+    """Crop a figure from an image using [ymin, xmin, ymax, xmax] normalized 0-1000 (with slight padding).
+    Open the result with Read to check that it's tight and complete."""
+    from pathlib import Path
+
+    from mathexam.extract import images
+    if not images.valid_bbox(bbox):
+        return {"error": f"invalid bbox {bbox}; expected 4 ints with 0 <= ymin < ymax <= 1000, 0 <= xmin < xmax <= 1000"}
+    w, h = images.crop(Path(page_image_path), bbox, Path(output_path))
+    return {"output_path": output_path, "width_px": w, "height_px": h}
+
+
+@mcp.tool()
+def validate_latex(text: str) -> dict:
+    """Check every $...$ / $$...$$ segment of a Hebrew+LaTeX exercise text: conversion to MathML must succeed,
+    braces must balance, and no $ may be left unpaired."""
+    from mathexam.extract.latex import validate
+    return validate(text)
+
+
+if __name__ == "__main__":
+    mcp.run()

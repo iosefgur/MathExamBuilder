@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "hebrew-math-skills": {
+      "command": "docker",
+      "args": ["compose", "exec", "-T", "mcp", "python", "-m", "mathexam.mcp_server"]
+    }
+  }
+}

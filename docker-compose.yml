@@ -1,0 +1,82 @@
+﻿# Start with: scripts/dc.ps1 up -d   (the wrapper sets NAS_USER/NAS_PASS from .secrets/)
+name: ${COMPOSE_PROJECT_NAME:-mathexam}
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mathadmin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mathadmin_local}
+      POSTGRES_DB: ${POSTGRES_DB:-math_exams}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:0.12.6
+    volumes:
+      - ollama:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_NUM_PARALLEL: 1
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  mcp:
+    build:
+      context: .
+      dockerfile: docker/mcp.Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mathadmin}:${POSTGRES_PASSWORD:-mathadmin_local}@db:5432/${POSTGRES_DB:-math_exams}
+      OLLAMA_URL: http://ollama:11434
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+      VISION_PROVIDER: ${VISION_PROVIDER:-gemini}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash}
+      GEMINI_FALLBACK_MODELS: ${GEMINI_FALLBACK_MODELS:-gemini-3.8-flash}
+      VISION_DAILY_LIMIT: ${VISION_DAILY_LIMIT:-200}
+      SECRETS_DIR: /run/app-secrets
+      DATA_DIR: /data
+      NAS_MOUNT: /mnt/nas
+      NAS_UNC_PREFIX: ${NAS_UNC_PREFIX:-}
+      NAS_LIBRARY_SUBPATH: ${NAS_LIBRARY_SUBPATH:-}
+      LOCAL_LIBRARY: /mnt/library
+      MML2OMML_XSL: /opt/assets/MML2OMML.XSL
+      HOST_PROJECT_DIR: ${HOST_PROJECT_DIR:-}
+      PYTHONPATH: /app/src
+    volumes:
+      - ./:/app                         # live source for development
+      - ./data:/data                    # pages, diagrams, staging, exports
+      - ./library:/mnt/library:ro       # local sample exams
+      - ./.secrets:/run/app-secrets:ro  # secret files (never logged)
+      - ${NAS_SOURCE:-nas}:/mnt/nas:ro  # 'nas' = SMB volume; or a host folder (offline / mirror)
+    working_dir: /app
+    # Main process: the ingestion worker (it applies migrations first).
+    # MCP sessions attach next to it via: docker compose exec -T mcp python -m mathexam.mcp_server
+    command: ["python", "-m", "mathexam", "worker"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  ollama:
+  nas:
+    driver: local
+    driver_opts:
+      type: cifs
+      device: "//${NAS_HOST:-0.0.0.0}/${NAS_SHARE:-projects}"
+      o: "addr=${NAS_HOST:-0.0.0.0},username=${NAS_USER:-},password=${NAS_PASS:-},ro,vers=3.0,iocharset=utf8,file_mode=0444,dir_mode=0555,noperm"

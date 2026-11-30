@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__hebrew-math-skills__health",
+      "mcp__hebrew-math-skills__check_file_hash",
+      "mcp__hebrew-math-skills__ingestion_status",
+      "mcp__hebrew-math-skills__list_source_files",
+      "mcp__hebrew-math-skills__list_review_queue",
+      "mcp__hebrew-math-skills__get_exercise",
+      "mcp__hebrew-math-skills__hybrid_exercise_search",
+      "mcp__hebrew-math-skills__validate_latex"
+    ],
+    "ask": [
+      "mcp__hebrew-math-skills__run_ingestion",
+      "mcp__hebrew-math-skills__compile_rtl_word_exam",
+      "mcp__hebrew-math-skills__update_exercise",
+      "mcp__hebrew-math-skills__bulk_approve",
+      "mcp__hebrew-math-skills__upsert_exercise_db"
+    ]
+  },
+  "enabledMcpjsonServers": ["hebrew-math-skills"],
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Grep|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_secrets.py\"",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

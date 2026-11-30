@@ -1,0 +1,49 @@
+{
+  "מתכונת 1 - שאלון 371 - אתי עוזרי ויצחק שלו": {
+    "note": "6 questions, checked against the rendered pages and the Word text layer (2026-11-29). Degraded PDF-to-Word source.",
+    "anchors": [
+      "חברת צעצועים ניהלה רישום",
+      "הלוח של משחק קליעה למטרה",
+      "גוף תאורה המורכב משני משולשים",
+      "חלון הוא בצורת משולש",
+      "השכר החודשי של עידן",
+      "מכון כושר"
+    ]
+  },
+  "אוסף שאלות בגרות ראייה מרחבית": {
+    "note": "11 screenshot questions, identified by their Bagrut source line; answers are in a separate section (not exercises).",
+    "anchors": [
+      "חורף תשפה",
+      "קיץ תשפד, מועד ב",
+      "קיץ תשפד, מועד א",
+      "חורף תשפד",
+      "קיץ תשפג, מועד ב",
+      "קיץ תשפג, מועד א",
+      "חורף תשפג",
+      "קיץ תשפב, מועד ב",
+      "נבצרים",
+      "2022, מועד א",
+      "חורף תשפב"
+    ]
+  },
+  "הסתברות 371 מיקוד תשפו.docx": {
+    "note": "Section 1 (מאורעות בלתי תלויים), questions 1-10 only; the file has about 75 questions in 6 sections.",
+    "partial": true,
+    "anchors": [
+      "שני אנשים יורים למטרה",
+      "דני יורה שתי יריות",
+      "שני קלעים יורים",
+      "שני צלפים יורים",
+      "תלמיד נבחן בשני מקצועות",
+      "שני מתקני התרעה",
+      "תלמיד נבחן במקצועות מתמטיקה ואנגלית",
+      "תומר הולך כל יום מביתו",
+      "תרופה למחלה מסוימת",
+      "מפעל מסוים מייצר מוצרים"
+    ]
+  },
+  "משאבי הוראה ליא 3 יחל  תשפה 19.8.24 .docx.docx": {
+    "note": "A table of teaching links and a schedule: no exercises expected.",
+    "anchors": []
+  }
+}
