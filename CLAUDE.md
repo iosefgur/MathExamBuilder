@@ -57,9 +57,8 @@ Skills:
 - **Extraction:** `extract_file(file_id, route, force)`, `render_doc_to_images`, `extract_hebrew_math_page`, `crop_diagram_image`, `validate_latex`.
 - **Indexing:** `upsert_exercise_db` (save a manually transcribed exercise). Vectors, near-duplicates and retagging run automatically; on demand: `python -m mathexam index [--file-id N] [--force]`.
 - **Review:** `list_review_queue(status, filter, file_id, job_id)`, `get_exercise(id, include_source)`, `update_exercise(id, fields…, status, review_note, duplicate_of, lock_tags)`, `bulk_approve(job_id|file_id, sample_checked)`. Image paths come back as Windows paths for Read.
-- **Planned:**
-  - Phase 5: `compile_rtl_word_exam`.
-  - Phase 6: `hybrid_exercise_search`.
+- **Exam:** `compile_rtl_word_exam(exercise_ids, header_info, output_path, options)`: RTL .docx with native equations; options `answer_key`, `version_b`, `one_per_page`, `allow_unapproved` (draft), `preview` (page PNGs to Read).
+- **Planned:** Phase 6: `hybrid_exercise_search`.
 
 ## Workflows
 - **A, ingesting a folder or URL:** follow the `ingest-exams` skill, or delegate to `ingestion-watcher`.

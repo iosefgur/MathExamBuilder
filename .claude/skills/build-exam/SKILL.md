@@ -25,8 +25,11 @@ Then suggest a balanced choice (difficulty spread, topics covered, total time), 
 Ask the user to confirm or change the IDs, the order, the points per question (and per sub-question if needed), and the header details: title, school, grade, date, duration, instructions.
 
 ## 4. Compile
-Call `compile_rtl_word_exam(exercise_ids=[ordered], header_info={title, school, grade, date, duration, instructions, points_per_question:{id:pts}}, output_path="/data/exports/exam_<YYYYMMDD_HHMM>.docx", options={answer_key:false, version_b:false})`.
-- Check that the points add up to the intended total (usually 100) **before** compiling.
+Call `compile_rtl_word_exam(exercise_ids=[ordered], header_info={title, school, grade, date, duration, instructions, points_per_question:{id:pts}, sub_points:{id:{"א":8,…}}}, output_path="/data/exports/exam_<YYYYMMDD_HHMM>.docx", options={answer_key:false, version_b:false, preview:true})`.
+- Check that the points add up to the intended total (usually 100) **before** compiling. The result also warns when they don't.
+- Only approved exercises compile. `allow_unapproved:true` makes a draft, and only when the teacher asks for one.
+- With `preview:true`, open the returned `preview_pages` PNGs with Read. Check that the Hebrew isn't reversed, equations are present, and diagrams sit under the right question.
+- Diagrams are placed after the question stem, before the first sub-question. Version B shuffles question order only.
 - Return the exact path. Also give the Windows path (`d:\proj\MathExamBuilder\data\exports\...`), and say how many equations didn't convert, if any. Those appear as plain LaTeX text in the document.
 
 ## 5. Revisions

@@ -33,6 +33,13 @@ Detailed plan and per-phase notes: [PLAN.md](PLAN.md).
   - `update_exercise` enforces the rules: approval needs valid LaTeX + domain; reextract/reject need a note; tags validated against the taxonomy; reviewer tags are locked (classifier uses `lock_tags=false`); text edits rebuild the vector.
   - `bulk_approve`: unflagged, valid, non-duplicate Word-native exercises only, after a 1-in-10 sample (first call is a dry run).
   - Current queue: 173 pending, 20 flagged, 11 with missing/invalid tags, 2 near-duplicates, 85 with diagrams.
+- **Phase 5, exam compiler (2026-11-30):** `mathexam/docx_builder.py` (pure rendering), `mathexam/exam_compiler.py` (DB, files, `exports` row), MCP `compile_rtl_word_exam`.
+  - RTL throughout: `w:bidi` on the section and every paragraph, `w:rtl` runs, David font, Hebrew language. It never uses `jc=left/right`, because their meaning flips in bidi paragraphs. Run properties are written in schema order, which Word requires.
+  - LaTeX → latex2mathml → MML2OMML.XSL (compiled once) → native `m:oMath`. A failed segment is written as plain LaTeX and counted. `\$` is a literal dollar sign.
+  - Sub-questions are indented from the right, with nested `(1)` further in. Sub-points are appended (from the request, or stored ones when they add up to the question's points). Markdown tables become RTL tables (`bidiVisual`). Diagrams go after the stem, at most 15×11 cm. Footer: "עמוד X מתוך Y".
+  - Options: answer key (`_answers.docx`, from `solution_text`), version B (`_B.docx`, shuffled), one per page, draft with unapproved exercises, preview (LibreOffice → PNG). Never overwrites; adds `_2`.
+  - Verified: a 5-question exam (152 equations, 0 failed) opens in Word 16 with native OMaths and RTL reading order, and renders correctly in Word's PDF and in LibreOffice. **The image needs `libreoffice-math`** (added to the Dockerfile); without it, LibreOffice silently drops the equations.
+  - Data problems the test exposed (for review): #12's text is stored twice; #66's table is in visual left-to-right order, so it comes out reversed; #79's "diagram" is an image of the question text, and its table cells are empty; Hebrew units inside math, e.g. #9 `\text{ס"מ } 68`.
 - **Data so far:** 4 files extracted (173 exercises, all pending review, all indexed). NAS folders 371 + 372 were robocopied to `library\nas` and registered: 232 files are queued.
 
 ## Key decisions
@@ -61,7 +68,7 @@ Detailed plan and per-phase notes: [PLAN.md](PLAN.md).
 ## Next steps
 1. **Phase 3 "done when"** depends on quota: the full library ingested, then an `ingestion-watcher` summary check.
 2. **Phase 4 "done when":** run `curriculum-classifier` and `extraction-reviewer` over the 173 pending exercises until each is approved, duplicate or needs_reextract.
-3. **Phase 5:** RTL Word compiler (OMML via MML2OMML.XSL). Then phase 6: hybrid search and the exam-building flow.
+3. **Phase 6:** `hybrid_exercise_search` (filters → trigram/FTS + vectors, RRF), then Workflow B end to end through `exam-architect`.
 4. **Optional:**
    - Evaluate the flash-lite models as an extra free quota.
    - Build a Claude API provider.

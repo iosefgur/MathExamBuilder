@@ -2,10 +2,12 @@ FROM python:3.12-slim
 
 # pandoc: DOCX -> Markdown+LaTeX (reading sources)
 # libreoffice-writer: .doc/.rtf -> .docx, and .docx -> PDF for visual checks
+# libreoffice-math: needed to import OMML equations (without it they vanish from the PDF)
 # culmus + dejavu: Hebrew fonts so LibreOffice renders Hebrew correctly
 RUN apt-get update && apt-get install -y --no-install-recommends \
         pandoc \
         libreoffice-writer \
+        libreoffice-math \
         culmus \
         fonts-dejavu-core \
         fonts-liberation \

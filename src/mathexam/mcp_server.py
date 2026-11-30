@@ -328,5 +328,29 @@ def bulk_approve(job_id: int | None = None, file_id: int | None = None, sample_c
     return _review_call(_bulk, job_id, file_id, sample_checked)
 
 
+# ------------------------------------------------------------------ phase 5
+@mcp.tool()
+def compile_rtl_word_exam(exercise_ids: list[int], header_info: dict | None = None, output_path: str | None = None,
+                          options: dict | None = None) -> dict:
+    """Compile exercises, in the given order, into an RTL Hebrew .docx exam with native Word equations.
+
+    header_info: title, school, grade, date, duration, instructions (text with newlines, or a list), closing
+      (default "בהצלחה!"), points_per_question {exercise_id: points}, sub_points {exercise_id: {"א": 8, ...}}.
+      Stored sub-points are shown only when they add up to the question's points.
+    output_path: a file name or path under /data/exports (default exam_YYYYMMDD_HHMM.docx). Existing files are
+      never overwritten; a _2, _3... suffix is added.
+    options: answer_key (also write <name>_answers.docx from the stored solutions), version_b (also write
+      <name>_B.docx with the questions shuffled; seed optional), one_per_page, allow_unapproved (draft with
+      exercises not yet approved), preview (render the first pages to PNG for checking; open with Read).
+    Returns container and Windows paths of every file, the number of equations and how many failed to convert
+    (those appear as plain LaTeX in the document), and warnings (points not adding up to 100, missing solutions).
+    """
+    from mathexam.exam_compiler import CompileError, compile_exam
+    try:
+        return compile_exam(exercise_ids, header_info, output_path, options)
+    except CompileError as e:
+        return {"error": str(e)}
+
+
 if __name__ == "__main__":
     mcp.run()
