@@ -55,8 +55,8 @@ Skills:
   - `ingestion_status`, `list_source_files`.
 - **Queue:** `extraction_queue` (backlog and today's quota) and `set_priority(path_pattern, priority, min_pages)`. Lower numbers go first.
 - **Extraction:** `extract_file(file_id, route, force)`, `render_doc_to_images`, `extract_hebrew_math_page`, `crop_diagram_image`, `validate_latex`.
+- **Indexing:** `upsert_exercise_db` (save a manually transcribed exercise). Vectors, near-duplicates and retagging run automatically; on demand: `python -m mathexam index [--file-id N] [--force]`.
 - **Planned:**
-  - Phase 3: embeddings, near-duplicates, `upsert_exercise_db`.
   - Phase 4: `list_review_queue`, `get_exercise`, `update_exercise`, `bulk_approve`.
   - Phase 5: `compile_rtl_word_exam`.
   - Phase 6: `hybrid_exercise_search`.

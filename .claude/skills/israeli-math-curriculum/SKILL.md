@@ -45,6 +45,7 @@ Old 3-digit codes (801–807) stay as they are.
 
 > These are seed values: **check them against the Ministry of Education list before release.** If a code isn't listed but matches the 35xxx pattern, accept it and set `needs_review = true`.
 > A questionnaire code tells you the level. For example, 3537x/3538x/35182 means U3, so fill in the level if it's missing.
+> Some codes also fix the grade (`ref_bagrut.typical_grade`, user decision 2026-11-30): **35371 → grade 11, 35372 → grade 12**. This overrides a guessed grade. For other codes keep the grade as found.
 
 ## Domain (`domain`) and topics
 | code | Hebrew (accepted synonyms) | example topics (`topics[]`) |

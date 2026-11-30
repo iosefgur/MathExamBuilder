@@ -213,5 +213,42 @@ def validate_latex(text: str) -> dict:
     return validate(text)
 
 
+# ------------------------------------------------------------------ phase 3
+@mcp.tool()
+def upsert_exercise_db(source_file_id: int, hebrew_latex_text: str, exercise_id: int | None = None,
+                       source_question_no: str | None = None, source_page: int | None = None,
+                       source_ref: str | None = None, ordinal: int | None = None, grade: int | None = None,
+                       level: str | None = None, bagrut_code: str | None = None, domain: str | None = None,
+                       topics: list[str] | None = None, difficulty: int | None = None,
+                       sub_points: list[dict] | None = None, total_points: int | None = None,
+                       solution_text: str | None = None, diagrams: list[dict] | None = None,
+                       extraction_method: str = "vision_claude", confidence: float | None = None,
+                       notes: str | None = None) -> dict:
+    """Save one exercise you transcribed or corrected yourself, as pending_review.
+
+    exercise_id: replace that exercise (it goes back to pending_review); omit it to insert a new one.
+    Fields left out keep their stored value on replace. Tags are normalized to the israeli-math-curriculum
+    codes (a questionnaire code sets the level and, for 35371/35372, the grade); unknown values are flagged.
+    sub_points: [{"label": "א", "points": 8}, ...].
+    diagrams: [{"file_path": "/data/...png" (from crop_diagram_image), "source_page": 2,
+                "bbox": [ymin, xmin, ymax, xmax] 0-1000, "kind": "diagram|graph|table|question_image|other"}].
+                Given → replaces the exercise's diagrams; omitted → unchanged.
+    extraction_method: vision_claude (default) | manual. notes: what you fixed, kept for the reviewer.
+    Returns the stored tags, review notes, LaTeX check and near-duplicate result.
+    """
+    from mathexam.bank import UpsertError, upsert_exercise
+    fields = {k: v for k, v in {
+        "source_question_no": source_question_no, "source_page": source_page, "source_ref": source_ref,
+        "ordinal": ordinal, "grade": grade, "level": level, "bagrut_code": bagrut_code, "domain": domain,
+        "topics": topics, "difficulty": difficulty, "sub_points": sub_points, "total_points": total_points,
+        "solution_text": solution_text}.items() if v is not None}
+    try:
+        return upsert_exercise(source_file_id=source_file_id, hebrew_latex_text=hebrew_latex_text,
+                               exercise_id=exercise_id, diagrams=diagrams, extraction_method=extraction_method,
+                               confidence=confidence, notes=notes, **fields)
+    except UpsertError as e:
+        return {"error": str(e)}
+
+
 if __name__ == "__main__":
     mcp.run()

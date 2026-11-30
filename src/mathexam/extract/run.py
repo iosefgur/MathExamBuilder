@@ -228,7 +228,7 @@ def _store(conn, f: dict, items: list[Item], exam_meta: dict, diagram_dir: Path,
     shutil.rmtree(diagram_dir, ignore_errors=True)
 
     hints = f["hints"] or {}
-    ref_bagrut = {r["code"]: r for r in conn.execute("SELECT code, level, verified FROM ref_bagrut")}
+    ref_bagrut = normalize.load_ref_bagrut(conn)
     exam_code = normalize.bagrut(hints.get("bagrut_code"))
     exam_id = conn.execute(
         "INSERT INTO exams (source_file_id, title, source_type, school_year, bagrut_code, grade, level, extraction_meta)"
@@ -347,6 +347,12 @@ def extract_file(file_id: int, *, route: str = "auto", force: bool = False,
     with connect() as conn:
         stats = _store(conn, f, items, exam_meta, s.data_dir / "diagrams" / f["sha256"][:16], force)
         conn.commit()
+    from mathexam.index import index_exercises
+    try:  # local only (Ollama); if it fails, the worker's hourly pass catches up
+        idx = index_exercises(file_id=file_id)
+        stats["near_duplicates"] = len(idx["near_duplicates"])
+    except Exception as e:  # noqa: BLE001
+        log.warning("indexing file %s failed: %s", file_id, e)
     return {"file_id": file_id, "file_name": f["file_name"], "route": chosen, "llm_calls": len(calls),
             "models": sorted({c["model"] for c in calls}), "answers_attached": attached, **stats}
 

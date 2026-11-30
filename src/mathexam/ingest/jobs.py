@@ -131,7 +131,16 @@ AUTO_RESUME_SEC = 3600  # when idle, continue the extraction backlog about once 
 
 
 def _auto_resume() -> None:
-    """Spend any remaining daily quota on staged files, by priority. Stops at the first BudgetExceeded."""
+    """Index exercises that lack a vector, then spend any remaining daily quota on staged files, by priority.
+    Stops at the first BudgetExceeded."""
+    from mathexam.index import index_exercises
+    try:
+        idx = index_exercises()
+        if idx["embedded"] or idx["retagged"]:
+            log.info("indexing: %s retagged, %s embedded, %s near-duplicate(s)", idx["retagged"], idx["embedded"],
+                     len(idx["near_duplicates"]))
+    except Exception:  # noqa: BLE001 - e.g. Ollama down; try again next hour
+        log.exception("indexing failed")
     with connect() as conn:
         staged = conn.execute("SELECT count(*) AS n FROM source_files WHERE status = 'staged'").fetchone()["n"]
     if not staged:

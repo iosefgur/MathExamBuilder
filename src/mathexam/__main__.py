@@ -29,6 +29,10 @@ def main(argv: list[str] | None = None) -> int:
     p_ex.add_argument("--limit", type=int)
     p_ex.add_argument("--route", choices=["auto", "native", "vision"], default="auto")
     p_ex.add_argument("--force", action="store_true", help="replace exercises even if some are approved")
+    p_idx = sub.add_parser("index", help="retag, embed and near-duplicate-check stored exercises (phase 3)")
+    p_idx.add_argument("--file-id", type=int)
+    p_idx.add_argument("--force", action="store_true", help="rebuild vectors that already exist")
+    p_idx.add_argument("--no-retag", action="store_true")
     args = parser.parse_args(argv)
 
     if args.cmd == "migrate":
@@ -56,6 +60,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.cmd == "ingest":
         from mathexam.ingest.pipeline import run
         _print(run(args.source, retry_failed=args.retry_failed))
+    elif args.cmd == "index":
+        from mathexam.index import index_exercises
+        _print(index_exercises(file_id=args.file_id, force=args.force, do_retag=not args.no_retag))
     elif args.cmd == "extract":
         import logging
 

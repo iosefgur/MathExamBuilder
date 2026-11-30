@@ -20,7 +20,14 @@ Detailed plan and per-phase notes: [PLAN.md](PLAN.md).
   - Priorities and per-job scoping. A file is claimed while it's extracted, so it's never processed twice.
   - Model fallback when a daily quota runs out. Temporary 503 overload puts the file back in the queue.
   - Monitoring: `scripts/progress.ps1 [-Follow]` and the `extraction_queue` MCP tool.
-- **Data so far:** 4 files extracted (173 exercises, all pending review). NAS folders 371 + 372 were robocopied to `library\nas` and registered: 232 files are queued.
+- **Phase 3, indexing (2026-11-30):** `mathexam/index.py`, migration 006, `python -m mathexam index`.
+  - Tag normalization re-applies the curriculum rules to stored rows (skips `tags_locked`). A questionnaire sets the level, and `ref_bagrut.typical_grade` sets the grade (35371→11, 35372→12, user decision; it overrides the LLM's guess). Grade/level mismatches are flagged.
+  - bge-m3 vectors from the Hebrew text without LaTeX plus domain and topics (LaTeX kept when the prose is under 40 characters). A trigger clears the vector when text, topics or domain change.
+  - Near-duplicates: cosine ≥ 0.95 **and** the same math (formula similarity and number overlap ≥ 0.85), so variants with other numbers aren't flagged. Sets `near_duplicate_of` (canonical = approved or older), `near_duplicate_score` and a review note. The status is left to the reviewer.
+  - Runs automatically after each extraction and on the worker's hourly pass (backfill).
+  - MCP `upsert_exercise_db` for the vision-extractor agent: normalizes, validates LaTeX, saves diagrams, sets pending_review, indexes.
+  - First run: 173 embedded, 29 retagged, 2 near-duplicates (#163 = #162, the split Q1 of Bagrut file [3]; #164 = #143, the same Bagrut question in the מיקוד file).
+- **Data so far:** 4 files extracted (173 exercises, all pending review, all indexed). NAS folders 371 + 372 were robocopied to `library\nas` and registered: 232 files are queued.
 
 ## Key decisions
 - Gemini free tier as the extractor, with `gemini-3.5-flash` and fallback `gemini-3.8-flash`.
@@ -37,21 +44,19 @@ Detailed plan and per-phase notes: [PLAN.md](PLAN.md).
 2. **Throughput:** about 20 requests/day per model. `gemini-3.8-flash` often returns 503, so priority 10 needs roughly 3–6 weeks.
 3. **Bagrut file [3]:** its old exercises have a split Q1 and a wrong year. It's requeued at priority 5 for re-extraction.
 4. **Tags:**
-   - Grades are inconsistent for 35371 (null, 10 or 11).
    - Questionnaires 172/173 aren't mapped, and the seed Bagrut codes are unverified.
+   - The LLM tagged 11 exercises with `35172` (not in `ref_bagrut`, flagged). 35381 has no typical grade, so its grades stay as extracted (10/11/12).
 5. **Minor:**
    - `progress` shows `updated_at` as the extraction time (priority updates also change it).
    - The worker's startup could release a claim that a CLI run currently holds.
    - Each new CLI process spends one request discovering that a model's quota is exhausted.
 6. **Security:** the Gemini and Drive service-account keys were pasted in chat. Both need rotating.
-7. **Git:** nothing committed yet.
 
 ## Next steps
-1. **Phase 3 (no quota needed):** bge-m3 search vectors, near-duplicate detection, tag normalization (grade from questionnaire), and `upsert_exercise_db`.
-2. **Phase 4:** review tools (`list_review_queue`, `get_exercise`, `update_exercise`, `bulk_approve`), with the `extraction-reviewer` agent.
+1. **Phase 3 "done when"** depends on quota: the full library ingested, then an `ingestion-watcher` summary check.
+2. **Phase 4:** review tools (`list_review_queue`, `get_exercise`, `update_exercise`, `bulk_approve`), with the `extraction-reviewer` agent. `update_exercise` must clear the vector (the trigger does) and re-run the near-duplicate check.
 3. **Phase 5:** RTL Word compiler (OMML via MML2OMML.XSL). Then phase 6: hybrid search and the exam-building flow.
 4. **Optional:**
    - Evaluate the flash-lite models as an extra free quota.
    - Build a Claude API provider.
    - Fix the NAS permission.
-   - Make the first git commit.
