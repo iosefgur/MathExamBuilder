@@ -40,6 +40,17 @@ Detailed plan and per-phase notes: [PLAN.md](PLAN.md).
   - Options: answer key (`_answers.docx`, from `solution_text`), version B (`_B.docx`, shuffled), one per page, draft with unapproved exercises, preview (LibreOffice → PNG). Never overwrites; adds `_2`.
   - Verified: a 5-question exam (152 equations, 0 failed) opens in Word 16 with native OMaths and RTL reading order, and renders correctly in Word's PDF and in LibreOffice. **The image needs `libreoffice-math`** (added to the Dockerfile); without it, LibreOffice silently drops the equations.
   - Data problems the test exposed (for review): #12's text is stored twice; #66's table is in visual left-to-right order, so it comes out reversed; #79's "diagram" is an image of the question text, and its table cells are empty; Hebrew units inside math, e.g. #9 `\text{ס"מ } 68`.
+- **Phase 6, search (2026-11-30):** `mathexam/search.py`, MCP `hybrid_exercise_search`.
+  - Hard filters (grade, including ז–יב; level, domain, questionnaire, difficulty as lists; diagrams; source type; exclusions; status, approved by default).
+  - Rankings merged with RRF (k=60), each over the filtered rows (up to 100 candidates):
+    - bge-m3 vector (pgvector iterative HNSW scan);
+    - mean per-word `word_similarity`, which copes with Hebrew prefixes;
+    - full text (`simple`, any word);
+    - topic tags.
+  - Near-duplicates are hidden behind their canonical exercise. Results show cosine `similarity` and `matched_by`. Warnings: the query words appear nowhere (the topic isn't in the bank), or no approved exercise passes the filters. Without Ollama it falls back to lexical ranking.
+  - End-to-end draft of the target request "כיתה יב 3 יח"ל תכנון לינארי וראייה מרחבית": 11 space-geometry hits, **no linear programming in the bank yet**. Compiled 171/176/174/177 at 25 points each, with an answer key. The preview is correct.
+  - **Phase 6 "done when" is still open:** it needs approved exercises (Phase 4 review) and the 372 linear-programming files (in the extraction queue).
+  - Data: #171's diagram crop also includes the question text.
 - **Data so far:** 4 files extracted (173 exercises, all pending review, all indexed). NAS folders 371 + 372 were robocopied to `library\nas` and registered: 232 files are queued.
 
 ## Key decisions
@@ -68,8 +79,9 @@ Detailed plan and per-phase notes: [PLAN.md](PLAN.md).
 ## Next steps
 1. **Phase 3 "done when"** depends on quota: the full library ingested, then an `ingestion-watcher` summary check.
 2. **Phase 4 "done when":** run `curriculum-classifier` and `extraction-reviewer` over the 173 pending exercises until each is approved, duplicate or needs_reextract.
-3. **Phase 6:** `hybrid_exercise_search` (filters → trigram/FTS + vectors, RRF), then Workflow B end to end through `exam-architect`.
-4. **Optional:**
+3. **Phase 6 "done when":** after the review and the LP extraction, run the target request through `exam-architect`. Restart the MCP session in Claude Code to load the new tools (`compile_rtl_word_exam`, `hybrid_exercise_search`).
+4. **Phase 7:** hardening (logging, backup script, eval in CI).
+5. **Optional:**
    - Evaluate the flash-lite models as an extra free quota.
    - Build a Claude API provider.
    - Fix the NAS permission.

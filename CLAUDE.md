@@ -58,7 +58,7 @@ Skills:
 - **Indexing:** `upsert_exercise_db` (save a manually transcribed exercise). Vectors, near-duplicates and retagging run automatically; on demand: `python -m mathexam index [--file-id N] [--force]`.
 - **Review:** `list_review_queue(status, filter, file_id, job_id)`, `get_exercise(id, include_source)`, `update_exercise(id, fields…, status, review_note, duplicate_of, lock_tags)`, `bulk_approve(job_id|file_id, sample_checked)`. Image paths come back as Windows paths for Read.
 - **Exam:** `compile_rtl_word_exam(exercise_ids, header_info, output_path, options)`: RTL .docx with native equations; options `answer_key`, `version_b`, `one_per_page`, `allow_unapproved` (draft), `preview` (page PNGs to Read).
-- **Planned:** Phase 6: `hybrid_exercise_search`.
+- **Search:** `hybrid_exercise_search(query_text, grade, level, domain, bagrut_code, difficulty, has_diagram, topics, status, source_type, exclude_ids, limit)`: filters, then vector + trigram + full-text + topic rankings fused with RRF (k=60). Defaults to approved; near-duplicates collapse onto their canonical exercise.
 
 ## Workflows
 - **A, ingesting a folder or URL:** follow the `ingest-exams` skill, or delegate to `ingestion-watcher`.

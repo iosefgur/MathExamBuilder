@@ -352,5 +352,35 @@ def compile_rtl_word_exam(exercise_ids: list[int], header_info: dict | None = No
         return {"error": str(e)}
 
 
+# ------------------------------------------------------------------ phase 6
+@mcp.tool()
+def hybrid_exercise_search(query_text: str = "", grade: int | str | None = None, level: str | list[str] | None = None,
+                           domain: str | list[str] | None = None, bagrut_code: str | list[str] | None = None,
+                           difficulty: int | list[int] | None = None, has_diagram: bool | None = None,
+                           topics: list[str] | None = None, status: str = "approved",
+                           source_type: str | list[str] | None = None, exclude_ids: list[int] | None = None,
+                           limit: int = 15, offset: int = 0) -> dict:
+    """Search the exercise bank: hard filters, then a ranking of the query text by meaning (bge-m3 vectors),
+    text similarity, word match and topic tags, fused with RRF.
+
+    query_text: short Hebrew topic words, e.g. "סדרה חשבונית סכום" (optional; without it, filtered rows in
+      source order). Filters (codes from israeli-math-curriculum; lists mean "any of"): grade 7-12 (or ז-יב),
+      level U3/U4/U5/MS_A..., domain (code or Hebrew name, e.g. ["LP","SPACE"]), bagrut_code, difficulty 1-3,
+      has_diagram, source_type (EXAM/MOCK/BAGRUT/WORKSHEET/COLLECTION/TEACHING), exclude_ids.
+    topics: topic tags to rank higher (soft, not a filter).
+    status: approved (default; only these compile into a real exam) | pending_review | needs_reextract | any.
+    Returns the filters as understood, total_filtered (rows passing the filters), matched, and results with
+    id, tags, difficulty, diagram count, sub-question count, source, a text snippet and which rankings matched.
+    A near-duplicate whose canonical exercise also matched is hidden and listed under near_duplicates_hidden.
+    """
+    from mathexam.search import SearchError
+    from mathexam.search import hybrid_exercise_search as _search
+    try:
+        return _search(query_text, grade, level, domain, bagrut_code, difficulty, has_diagram, topics, status,
+                       source_type, exclude_ids, limit, offset)
+    except SearchError as e:
+        return {"error": str(e)}
+
+
 if __name__ == "__main__":
     mcp.run()

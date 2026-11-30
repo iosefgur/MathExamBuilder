@@ -13,6 +13,11 @@ Ask only about things that change the search, for example a missing grade or lev
 Call `hybrid_exercise_search(query_text=<Hebrew topic words>, grade, level, domain, bagrut_code, difficulty, has_diagram, limit=15)`.
 - If there are fewer than about 5 results, loosen the filters one at a time (topic first, then difficulty) and tell the user what you changed.
 - Ask for about 2–3 times as many results as the exam needs, so the user has a choice.
+- `domain` takes a list for multi-topic exams, e.g. `["LP","SPACE"]`. For a balanced split, search each domain separately.
+- Read the `warnings`:
+  - "no result contains the query words": the bank likely has nothing on that topic. Say so; never present loosely similar exercises as a match.
+  - "no approved exercises": tell the teacher that the exercises are still waiting for review. Search with `status="pending_review"` and compile with `allow_unapproved` only if the teacher asks for a draft.
+- `needs_review: true` or `near_duplicates_hidden` are worth mentioning when you suggest an exercise.
 
 ## 3. Present the results in Hebrew
 Use a compact list, one block per exercise:
