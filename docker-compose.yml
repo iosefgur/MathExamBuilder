@@ -71,6 +71,33 @@ services:
     command: ["python", "-m", "mathexam", "worker"]
     restart: unless-stopped
 
+  # Web app: search the bank, view exercises, build an exam basket and export to Word.
+  web:
+    build:
+      context: .
+      dockerfile: docker/mcp.Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mathadmin}:${POSTGRES_PASSWORD:-mathadmin_local}@db:5432/${POSTGRES_DB:-math_exams}
+      OLLAMA_URL: http://ollama:11434
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
+      DATA_DIR: /data
+      MML2OMML_XSL: /opt/assets/MML2OMML.XSL
+      HOST_PROJECT_DIR: ${HOST_PROJECT_DIR:-}
+      PYTHONPATH: /app/src
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8790}:8080"
+    volumes:
+      - ./:/app
+      - ./data:/data
+    working_dir: /app
+    command: ["python", "-m", "mathexam.web"]
+    restart: unless-stopped
+
 volumes:
   pgdata:
   ollama:

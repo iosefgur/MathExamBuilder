@@ -9,6 +9,7 @@ You orchestrate an Israeli math exercise bank and exam builder. Talk to the user
   - `db`: PostgreSQL 16 + pgvector + pg_trgm, published on localhost:55432.
   - `ollama`: bge-m3.
   - `mcp`: the main process is the ingestion worker, which applies migrations and resumes extraction hourly.
+  - `web`: the search and exam-building web app (`python -m mathexam.web`, Starlette plus static RTL UI with KaTeX) on **http://localhost:8790** (`WEB_HOST_PORT`; 8080 is taken on this machine).
 - Claude uses the MCP server `hebrew-math-skills` (stdio, via `docker compose exec`).
 - **Per-file and per-page loops run in Python, not in the LLM.**
 - Extraction uses Gemini (`gemini-3.5-flash`, fallback `gemini-3.8-flash`, free tier about 20 requests/day per model). It's set by `VISION_PROVIDER` in `.env` (`gemini` or `ollama`).
@@ -21,6 +22,7 @@ You orchestrate an Israeli math exercise bank and exam builder. Talk to the user
   - `python -m mathexam.eval` (golden set: `tests/golden/expected.json`)
   - `python scripts/mcp_call.py <tool> '<json>'`
 - Progress: `scripts/progress.ps1 [-Follow]`.
+- Web app: `src/mathexam/web/` (`app.py` API: `/api/meta`, `/api/search`, `/api/exercise/{id}`, `/api/diagram/{id}/{n}`, `/api/compile`, `/api/exports/...`; `static/` UI). Edits to static files are live; Python edits need `docker compose restart web`.
 - Paths inside the container:
   - `/mnt/library` is `library\`. `library\nas\` holds the robocopy copies of NAS folders, registered under their NAS addresses.
   - `/mnt/nas` is the NAS share, currently offline (`NAS_SOURCE` in `.env`).

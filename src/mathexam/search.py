@@ -64,7 +64,9 @@ def _query_words(q: str) -> list[str]:
 
 def build_filters(*, grade=None, level=None, domain=None, bagrut_code=None, difficulty=None,
                   has_diagram: bool | None = None, status: str = "approved", source_type=None,
-                  exclude_ids: list[int] | None = None) -> tuple[list[str], dict, dict]:
+                  exclude_ids: list[int] | None = None, source_file_id=None,
+                  has_solution: bool | None = None,
+                  require_topics: list[str] | None = None) -> tuple[list[str], dict, dict]:
     """WHERE clauses + params, and the normalized filters (echoed back so the caller sees what was used)."""
     if status not in STATUSES:
         raise SearchError(f"status must be one of {sorted(STATUSES)}")
@@ -76,6 +78,8 @@ def build_filters(*, grade=None, level=None, domain=None, bagrut_code=None, diff
         "difficulty": _norm_list(difficulty, normalize.difficulty, "difficulty"),
         "source_type": [str(s).upper() for s in _as_list(source_type)],
         "has_diagram": has_diagram, "status": status,
+        "source_file_id": [int(i) for i in _as_list(source_file_id)], "has_solution": has_solution,
+        "require_topics": [t.strip() for t in _as_list(require_topics) if str(t).strip()],
     }
     bad = set(f["source_type"]) - normalize.SOURCE_TYPES
     if bad:
@@ -96,6 +100,16 @@ def build_filters(*, grade=None, level=None, domain=None, bagrut_code=None, diff
         where.append("e.diagram_count > 0")
     elif has_diagram is False:
         where.append("e.diagram_count = 0")
+    if f["source_file_id"]:
+        where.append("e.source_file_id = ANY(%(source_file_id)s)")
+        params["source_file_id"] = f["source_file_id"]
+    if has_solution is True:
+        where.append("coalesce(e.solution_text, '') <> ''")
+    elif has_solution is False:
+        where.append("coalesce(e.solution_text, '') = ''")
+    if f["require_topics"]:
+        where.append("e.topics && %(require_topics)s::text[]")
+        params["require_topics"] = f["require_topics"]
     if exclude_ids:
         where.append("NOT (e.id = ANY(%(exclude)s))")
         params["exclude"] = [int(i) for i in exclude_ids]
@@ -122,11 +136,15 @@ def _snippet(text: str, n: int = 220) -> str:
 def hybrid_exercise_search(query_text: str = "", grade=None, level=None, domain=None, bagrut_code=None,
                            difficulty=None, has_diagram: bool | None = None, topics: list[str] | None = None,
                            status: str = "approved", source_type=None, exclude_ids: list[int] | None = None,
-                           limit: int = 15, offset: int = 0) -> dict:
+                           limit: int = 15, offset: int = 0, source_file_id=None,
+                           has_solution: bool | None = None, include_text: bool = False,
+                           require_topics: list[str] | None = None) -> dict:
     limit = max(1, min(int(limit), 50))
     where, params, used = build_filters(grade=grade, level=level, domain=domain, bagrut_code=bagrut_code,
                                         difficulty=difficulty, has_diagram=has_diagram, status=status,
-                                        source_type=source_type, exclude_ids=exclude_ids)
+                                        source_type=source_type, exclude_ids=exclude_ids,
+                                        source_file_id=source_file_id, has_solution=has_solution,
+                                        require_topics=require_topics)
     base = ("FROM exercises e JOIN source_files sf ON sf.id = e.source_file_id"
             " LEFT JOIN exams x ON x.id = e.exam_id WHERE " + " AND ".join(where))
     q = (query_text or "").strip()
@@ -202,7 +220,7 @@ def hybrid_exercise_search(query_text: str = "", grade=None, level=None, domain=
             "SELECT e.id, e.hebrew_latex_text, e.grade, e.level, e.bagrut_code, e.domain, e.topics, e.difficulty,"
             " e.diagram_count, e.total_points, e.sub_points, e.status, e.needs_review, e.near_duplicate_of,"
             " e.source_ref, e.source_question_no, e.solution_text IS NOT NULL AS has_solution,"
-            " sf.file_name, x.source_type, x.school_year"
+            " sf.file_name, e.source_file_id, x.source_type, x.school_year, e.created_at"
             " FROM exercises e JOIN source_files sf ON sf.id = e.source_file_id"
             " LEFT JOIN exams x ON x.id = e.exam_id WHERE e.id = ANY(%s)", (page,))} if page else {}
 
@@ -224,6 +242,8 @@ def hybrid_exercise_search(query_text: str = "", grade=None, level=None, domain=
             "source_type": r["source_type"], "source_question_no": r["source_question_no"],
             "near_duplicates_hidden": [h for h, c in hidden.items() if c == i],
             "snippet": _snippet(r["hebrew_latex_text"]),
+            "source_file_id": r["source_file_id"], "file_name": r["file_name"],
+            **({"text": r["hebrew_latex_text"]} if include_text else {}),
         })
     if q and results and not any({"fts", "topics"} & set(x["matched_by"]) for x in results):
         warnings.append("no result contains the query words or matching topic tags; these are only loosely "

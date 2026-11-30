@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>מאגר התרגילים</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Ctext x='16' y='23' font-size='20' text-anchor='middle' fill='white' font-family='serif'%3E%E2%88%91%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&family=Rubik:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <link rel="stylesheet" href="/static/app.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <button class="icon-btn only-mobile" id="filtersToggle" aria-label="סינון">
+      <svg viewBox="0 0 24 24"><path d="M3 5h18M6 12h12M10 19h4"/></svg>
+    </button>
+    <a class="brand" href="/" aria-label="מאגר התרגילים">
+      <span class="brand-mark">∑</span>
+      <span class="brand-text"><b>מאגר התרגילים</b><small id="brandCount">&nbsp;</small></span>
+    </a>
+    <form class="search" id="searchForm" role="search">
+      <svg class="search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input id="q" type="search" autocomplete="off" placeholder="חיפוש לפי נושא, מילים או תוכן – למשל: סכום סדרה חשבונית" aria-label="חיפוש">
+      <kbd class="hint">/</kbd>
+    </form>
+    <button class="basket-btn" id="basketBtn">
+      <svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>
+      <span>המבחן שלי</span>
+      <span class="badge" id="basketCount">0</span>
+    </button>
+  </header>
+
+  <div class="layout">
+    <aside class="filters" id="filters" aria-label="סינון">
+      <div class="filters-head">
+        <h2>סינון</h2>
+        <button class="link-btn" id="clearFilters">נקה הכול</button>
+      </div>
+      <div id="facetBody"><div class="skeleton-block"></div></div>
+    </aside>
+
+    <main class="results">
+      <div class="results-head">
+        <div id="summary" class="summary">&nbsp;</div>
+        <div id="activeChips" class="active-chips"></div>
+      </div>
+      <div id="warnings"></div>
+      <div id="grid" class="grid"></div>
+      <div class="more-wrap"><button id="moreBtn" class="btn ghost" hidden>הצג עוד</button></div>
+    </main>
+  </div>
+
+  <!-- exercise dialog -->
+  <dialog id="exDialog" class="dialog">
+    <div class="dialog-inner" id="exBody"></div>
+  </dialog>
+
+  <!-- exam basket -->
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="sheet" id="sheet" aria-label="המבחן שלי" aria-hidden="true">
+    <div class="sheet-head">
+      <h2>המבחן שלי</h2>
+      <button class="icon-btn" id="sheetClose" aria-label="סגירה"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </aside>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
