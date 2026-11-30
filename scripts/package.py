@@ -6,7 +6,7 @@ Run on the host (stdlib only; needs git and docker, with the db container runnin
     python scripts/package.py --with-sources     # + staged source files and page images (review "show source")
 
 Output: dist/mathexam-<date>-<commit>/ and a .zip of it, containing
-    app/            the code (git-tracked + new untracked files), a fresh .env, empty data/library folders
+    app/            the committed code, a fresh .env, empty data/library folders
     app/data/       diagrams (and sources with --with-sources)
     db/             mathexam.dump (pg_dump -Fc)
     images/         (offline) app image + postgres + ollama images, ollama-bge-m3.tar
@@ -101,7 +101,7 @@ def preflight(allow_dirty: bool) -> dict:
 
 def copy_code(app: Path) -> int:
     step("Code")
-    files = out(["git", "ls-files", "--cached", "--others", "--exclude-standard"]).splitlines()
+    files = out(["git", "ls-files", "--cached"]).splitlines()  # committed files only (preflight requires a clean tree)
     n = 0
     for f in files:
         if f.startswith(EXCLUDE_PREFIXES) or FORBIDDEN_NAME.search(f) or not (ROOT / f).is_file():
