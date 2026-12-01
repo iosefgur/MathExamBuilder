@@ -29,7 +29,11 @@ class Exercise(BaseModel):
                                    "'בגרות קיץ תשפ\"ד, מועד א\\'' or 'שאלון 381: מועד א\\' קיץ תשע\"ט 2019'")
     text: str = Field(description="The full exercise in Hebrew with ALL math in $...$ LaTeX; "
                                   "sub-questions each on their own line starting with their marker")
-    solution_text: str | None = Field(default=None, description="Answer/solution if present in the source")
+    solution_short: str | None = Field(
+        default=None, description="Final values only, per sub-question (e.g. 'א. $x=3$ ב. $0.25$'), as given in the source")
+    solution_long: str | None = Field(
+        default=None, description="The worked solution as written in the source (explanation, ending with the final "
+                                  "values); null when the source gives only final values")
     sub_parts: list[SubPart] = Field(default_factory=list)
     total_points: int | None = None
     diagrams: list[DiagramRef] = Field(default_factory=list)
@@ -45,13 +49,23 @@ class Exercise(BaseModel):
 
 class Answer(BaseModel):
     question_no: str = Field(description="Question number the answer belongs to")
-    text: str = Field(description="The answer text, math in $...$")
+    short: str | None = Field(default=None, description="Final values only, per sub-question, math in $...$")
+    long: str | None = Field(default=None, description="Worked solution as written in the source (explanation "
+                                                       "ending with the final values); null if only final values")
     image_id: int | None = Field(default=None, description="Native mode: [IMG N] holding the answer, if it's an image")
 
 
 class ExtractionResult(BaseModel):
     exam_title: str | None = Field(default=None, description="Document title if visible")
+    exam_date: str | None = Field(
+        default=None, description="The document's own exam-date line copied verbatim, e.g. "
+                                  "'מועד הבחינה: קיץ תשפ\"ג, 2023' or 'בגרות חורף תשפ\"ה'; null if not shown")
     exercises: list[Exercise] = Field(default_factory=list)
     answers: list[Answer] = Field(
         default_factory=list,
         description="Answers that appear in a SEPARATE answers section (not next to their question)")
+
+
+class SolutionsResult(BaseModel):
+    """Response of a solution document (the exam's questions are already stored)."""
+    solutions: list[Answer] = Field(default_factory=list, description="One item per question, in order")

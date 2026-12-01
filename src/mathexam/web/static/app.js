@@ -30,10 +30,10 @@ const store = {
 };
 
 // ---------------------------------------------------------------- state
-const MULTI = ["domain", "level", "difficulty", "topic", "source"];
+const MULTI = ["domain", "level", "difficulty", "topic", "keyword", "year", "source"];
 const state = {
   q: "", status: "any", grade: "", has_diagram: false, has_solution: false,
-  domain: new Set(), level: new Set(), difficulty: new Set(), topic: new Set(), source: new Set(),
+  domain: new Set(), level: new Set(), difficulty: new Set(), topic: new Set(), keyword: new Set(), year: new Set(), source: new Set(),
   offset: 0,
 };
 let META = null;
@@ -172,6 +172,12 @@ function renderFacets() {
     <div class="facet"><h3>נושאים</h3><div class="chips">
       ${m.topics.map((t) => chip(t.topic, state.topic.has(t.topic), `data-multi="topic" data-v="${esc(t.topic)}"`, t.n)).join("")}
     </div><div class="facet-note">בחירת כמה נושאים מציגה תרגילים שמכילים לפחות אחד מהם.</div></div>
+    ${(m.years || []).length ? `<div class="facet"><h3>שנת הבחינה</h3><div class="chips">
+      ${m.years.map((y) => chip(String(y.code), state.year.has(String(y.code)), `data-multi="year" data-v="${y.code}"`, y.count)).join("")}
+    </div></div>` : ""}
+    ${(m.keywords || []).length ? `<div class="facet"><h3>מילות מפתח</h3><div class="chips">
+      ${m.keywords.map((k) => chip(k.keyword, state.keyword.has(k.keyword), `data-multi="keyword" data-v="${esc(k.keyword)}"`, k.n)).join("")}
+    </div><div class="facet-note">שמות התיקיות בספרייה ומועד הבחינה.</div></div>` : ""}
     <div class="facet"><h3>קובץ מקור</h3><div class="sources">
       ${m.sources.map((s) => `<label class="source-opt"><input type="checkbox" data-multi="source" data-v="${s.id}" ${state.source.has(String(s.id)) ? "checked" : ""}><span>${esc(s.file_name)}</span><span class="n">${s.n}</span></label>`).join("")}
     </div></div>`;
@@ -200,6 +206,8 @@ function activeChips() {
     level: (v) => META.level_labels[v] || v,
     difficulty: (v) => DIFF_HE[v],
     topic: (v) => v,
+    keyword: (v) => v,
+    year: (v) => `שנת ${v}`,
     source: (v) => META.sources.find((s) => String(s.id) === v)?.file_name || v,
   };
   for (const k of MULTI) for (const v of state[k]) add(label[k](v), () => state[k].delete(v));
@@ -265,7 +273,7 @@ function tags(x, { withId = false } = {}) {
     ${x.level ? `<span class="tag">${esc(META.level_labels[x.level] || x.level)}</span>` : ""}
     ${x.difficulty ? `<span class="tag" title="רמת קושי">${DIFF_HE[x.difficulty]}<span class="diff" data-d="${x.difficulty}"><i></i><i></i><i></i></span></span>` : ""}
     ${(x.diagrams ?? x.diagram_count) ? `<span class="tag" title="שרטוטים">${ICON.fig}${x.diagrams ?? x.diagram_count}</span>` : ""}
-    ${x.has_solution || x.solution_text ? `<span class="tag" title="יש פתרון">${ICON.sol}פתרון</span>` : ""}
+    ${x.has_solution || x.solution_text || x.solution_short ? `<span class="tag" title="יש פתרון">${ICON.sol}פתרון</span>` : ""}
     ${x.status && x.status !== "approved" ? `<span class="tag status-${x.status}">${esc(META.status_labels[x.status] || x.status)}</span>` : x.status === "approved" ? `<span class="tag status-approved">מאושר</span>` : ""}
     ${x.needs_review ? `<span class="tag flag">מסומן לבדיקה</span>` : ""}
     ${withId ? `<span class="spacer"></span><span class="card-id">#${x.id}</span>` : ""}`;
@@ -314,6 +322,8 @@ async function openExercise(id) {
       ["שאלון", x.bagrut_code],
       ["נקודות במקור", x.total_points],
       ["נושאים", (x.topics || []).join(", ")],
+      ["מועד הבחינה", [x.exam_season, x.exam_year].filter(Boolean).join(" ")],
+      ["מילות מפתח", (x.keywords || []).join(", ")],
       ["סטטוס", x.status_he],
       ["שיטת חילוץ", x.extraction_method],
     ].filter(([, v]) => v !== null && v !== undefined && v !== "");
@@ -328,7 +338,8 @@ async function openExercise(id) {
       <div class="dlg-body">
         <div class="ex-text">${renderEx(x.hebrew_latex_text)}</div>
         ${x.diagrams.length ? `<div class="figs">${x.diagrams.map((d) => `<a href="${d.url}" target="_blank" rel="noopener"><img src="${d.url}" alt="שרטוט ${d.ordinal}" loading="lazy"></a>`).join("")}</div>` : ""}
-        ${x.solution_text ? `<details class="solution"><summary>פתרון / תשובות מהמקור</summary><div class="ex-text">${renderEx(x.solution_text)}</div></details>` : ""}
+        ${x.solution_short ? `<details class="solution" open><summary>תשובה סופית</summary><div class="ex-text">${renderEx(x.solution_short)}</div></details>` : ""}
+        ${x.solution_text ? `<details class="solution"><summary>פתרון מלא</summary><div class="ex-text">${renderEx(x.solution_text)}</div></details>` : ""}
         ${x.near_duplicate ? `<div class="note">כמעט זהה לתרגיל <a href="#" data-open="${x.near_duplicate.id}">#${x.near_duplicate.id}</a> (${esc(x.near_duplicate.file_name)})</div>` : ""}
         ${x.review_note ? `<div class="note">${esc(x.review_note)}</div>` : ""}
         <div class="section-title">פרטים</div>

@@ -63,7 +63,7 @@ def _keyed(d: dict | None) -> dict[int, object]:
 def load_questions(exercise_ids: list[int], allow_unapproved: bool = False) -> list[dict]:
     with connect() as conn:
         rows = conn.execute(
-            "SELECT id, hebrew_latex_text, solution_text, sub_points, total_points, status"
+            "SELECT id, hebrew_latex_text, solution_text, solution_short, sub_points, total_points, status"
             " FROM exercises WHERE id = ANY(%s)", (exercise_ids,)).fetchall()
         diagrams = conn.execute(
             "SELECT exercise_id, file_path, width_px, height_px FROM diagrams"
@@ -144,7 +144,8 @@ def compile_exam(exercise_ids: list[int], header_info: dict | None = None, outpu
 
     def build(path: Path, qs: list[dict], hdr: dict, kind: str, answer_key: bool = False):
         nonlocal equations
-        stats = build_exam_docx(qs, hdr, path, answer_key=answer_key, one_per_page=opts["one_per_page"])
+        stats = build_exam_docx(qs, hdr, path, answer_key=answer_key, one_per_page=opts["one_per_page"],
+                                answer_key_form=opts.get("answer_key_form", "both"))
         equations += stats.equations
         failed.extend({**f, "file": kind} for f in stats.failed)
         files.append({"kind": kind, "path": str(path), "windows_path": host_path(path),
@@ -172,7 +173,8 @@ def compile_exam(exercise_ids: list[int], header_info: dict | None = None, outpu
         warnings.append("points were given for only some questions")
     if points and total != 100:
         warnings.append(f"points add up to {total}, not 100")
-    missing_solutions = [q["id"] for q in questions if not (q.get("solution_text") or "").strip()]
+    missing_solutions = [q["id"] for q in questions
+                         if not ((q.get("solution_text") or "").strip() or (q.get("solution_short") or "").strip())]
     if opts["answer_key"] and missing_solutions:
         warnings.append(f"no stored solution for exercises {missing_solutions}")
     not_approved = [q["id"] for q in questions if q["status"] != "approved"]

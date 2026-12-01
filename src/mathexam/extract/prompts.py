@@ -37,9 +37,12 @@ TEXT RULES (field `text`)
 - A simple numeric table may be written as a Markdown table; otherwise reference it as a diagram.
 - If the source line of an exercise is shown (e.g. "בגרות חורף תשפ\"ה", "שאלון 381 : מועד א' קיץ תשע\"ט 2019",
   "מאגר הישן"), put it in `source_ref`, not in `text`.
-- Answers: if an answer/solution appears next to the exercise (e.g. "תשובה: (א) 0.42 ..."), put it in
-  `solution_text`, not in `text`. If answers appear in a separate answers section, return them in `answers`
-  with the question number they belong to.
+- Answers/solutions never go into `text`. Give them in two forms, both taken from the source:
+  `solution_short` = only the final values per sub-question ("א. $x=3$ ב. $0.25$");
+  `solution_long` = the worked solution as written (explanation, ending with the final values), or null when the
+  source shows only final values. Never write a solution the source doesn't contain.
+  If answers appear next to the exercise (e.g. "תשובה: (א) 0.42 ..."), put them on that exercise; if they appear in
+  a separate answers section, return them in `answers` (short/long) with the question number they belong to.
 
 QUESTIONS GIVEN AS IMAGES
 - If the question itself is inside an image (a screenshot), transcribe its full text into `text` (with LaTeX), and
@@ -59,11 +62,17 @@ METADATA (use only these codes; null when unsure)
 - topics: 2-6 specific Hebrew keywords (e.g. "מאורעות בלתי תלויים", "התפלגות נורמלית", "דמיון משולשים").
 - difficulty: 1 one-step, 2 several steps, 3 proof / combines topics / long chain of dependent sub-questions.
 - confidence: lower it when the source is garbled or partly unreadable, and explain in `notes`.
+- exam_date (document level): if the document states its exam date (e.g. "מועד הבחינה: קיץ תשפ\"ג, 2023" on a
+  Bagrut cover or header), copy that line verbatim; null otherwise.
 """
 
 NATIVE_MODE = """MODE: native Word document. The document text is below (converted to Markdown; math is in $...$).
 Images appear as markers [IMG N] at their position, and the image itself follows as an attachment labelled
-"[IMG N]". In `diagrams` use image_id=N (no bbox, unless only part of the image is the figure)."""
+"[IMG N]". In `diagrams` use image_id=N (no bbox, unless only part of the image is the figure).
+A marker belongs to the question whose text it is in; a marker on a question's number line belongs to THAT
+question, never to the one before it. Before you assign an image, check that what it shows matches the
+exercise (same subject, labels and numbers). Never give one image to two exercises. If the question text is
+only inside an image, that same image is the one you transcribe and reference for that question."""
 
 VISION_MODE = """MODE: page images. Each attached image is a page labelled "[PAGE N]". Read the pages in order.
 For each figure give page=N and bbox=[ymin, xmin, ymax, xmax] normalized to 0-1000 within that page, tightly
@@ -88,3 +97,20 @@ def context_block(file_name: str, rel_path: str, hints: dict, chunk_info: str, p
                       "continues that exercise, set continues_previous=true on the first item):",
                   previous_tail]
     return "\n".join(lines)
+
+
+SOLUTIONS_SYSTEM = """You read the SOLUTIONS document of an Israeli math exam in Hebrew (e.g. an official Ministry
+solution or a teacher's worked solution). The exam's questions are already stored, so:
+- Do NOT transcribe the questions. Skip any question text, data or figure description that is repeated before a
+  solution; keep only the solving.
+- Return one item per question, with `question_no` exactly as numbered in the exam ("1", "2", ...).
+- `long`: the worked solution as written (Hebrew prose with ALL math in $...$ LaTeX), sub-questions each on their
+  own line starting with their marker ("א. ...", "ב. ..."), ending with the final values. Transcribe, don't author:
+  never add steps, explanations or answers the document doesn't show.
+- `short`: only the final values per sub-question, taken from the document's own results, e.g.
+  "א. $x=3$ ב. $P=0.25$ ג. 12 תלמידים".
+- A solution that continues from the previous pages: repeat its question_no; the parts are joined in order.
+- Ignore cover pages, instructions, grading rubrics, page headers/footers."""
+
+SOLUTIONS_MODE = """MODE: page images of the solutions document. Each attached image is a page labelled "[PAGE N]"."""
+SOLUTIONS_TEXT_MODE = """MODE: the solutions document as text (math in $...$)."""

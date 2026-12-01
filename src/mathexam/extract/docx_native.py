@@ -85,8 +85,26 @@ def load(docx: Path, work_dir: Path) -> NativeDoc:
         return f" [IMG {i}] " if i else " "
 
     md = _IMG_MD.sub(marker, md)
+    md = attach_leading_images(md)
     md = re.sub(r"\n{3,}", "\n\n", md).strip()
     return NativeDoc(md, images, score, detail, sum(1 for p in refs if p.suffix.lower() in {".wmf", ".emf"}))
+
+
+# A line that starts with image markers followed by a question number: "[IMG 9] **17.** שאלון 371 ..."
+_LEADING_IMGS = re.compile(r"^(?P<quote>[ \t>]*)(?P<imgs>(?:\[IMG \d+\][ \t]*)+)"
+                           r"(?P<rest>\**\s*\d{1,3}\.\**(?:\s|$).*)$", re.M)
+
+
+def attach_leading_images(md: str) -> str:
+    """Move image markers that precede a question number to the end of that line.
+
+    Word anchors a floating picture to a paragraph, and Pandoc writes the picture before the paragraph's
+    text. When the paragraph is a question's number line ("17. שאלון 371: מועד ..."), the marker lands at
+    the end of the PREVIOUS question's text, and the LLM gave each picture to the question before it
+    (statistika_371.docx: question 16 got question 17's chart). The picture belongs to the paragraph
+    it's anchored to, i.e. to the question that starts there.
+    """
+    return _LEADING_IMGS.sub(lambda m: f"{m['quote']}{m['rest'].rstrip()} {m['imgs'].strip()}", md)
 
 
 def strip_markers(md: str) -> str:

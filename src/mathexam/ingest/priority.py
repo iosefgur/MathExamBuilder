@@ -2,9 +2,21 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+import re
+from pathlib import Path, PurePosixPath
 
 from mathexam.db import connect
+
+# Multi-exam compilations ("חוברת בגרויות 371", "אוסף שאלות בגרות 372", "בגרויות 371 עד תשפו חורף",
+# "בגרויות 172 2022-2024") are extracted last (user decision 2026-12-01): single exams come first, and the
+# compilations' repeats of them are then caught as near-duplicates.
+COLLECTION_PRIORITY = 900
+_COLLECTION = re.compile(r"חוברת(?!\s*עבודה)|אוסף|בגרויות.*(?:(?<![א-ת])עד(?![א-ת])|\d{4}\s*-\s*\d{4})")
+
+
+def default_priority(rel_path: str) -> int | None:
+    """The priority a new file gets from its name, or None for the default."""
+    return COLLECTION_PRIORITY if _COLLECTION.search(PurePosixPath(rel_path).stem) else None
 
 
 def _pdf_pages(path: str) -> int:

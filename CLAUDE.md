@@ -26,6 +26,7 @@ You orchestrate an Israeli math exercise bank and exam builder. Talk to the user
 - Web app: `src/mathexam/web/` (`app.py` API: `/api/meta`, `/api/search`, `/api/exercise/{id}`, `/api/diagram/{id}/{n}`, `/api/compile`, `/api/exports/...`; `static/` UI). Edits to static files are live; Python edits need `docker compose restart web`.
 - Paths inside the container:
   - `/mnt/library` is `library\`. `library\nas\` holds the robocopy copies of NAS folders, registered under their NAS addresses.
+  - `old_library\` holds retired sources: never mounted or ingested. Their old data is in the DB `math_exams_old` (analysis of recognition problems only) and `data\old\`.
   - `/mnt/nas` is the NAS share, currently offline (`NAS_SOURCE` in `.env`).
   - `/data` holds pages, diagrams, staging and exports.
 - Schema changes: add a new numbered file in `src/mathexam/db/migrations/`. Never edit an applied migration.

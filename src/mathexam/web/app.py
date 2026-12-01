@@ -68,6 +68,12 @@ def _meta() -> dict:
             "SELECT f.id, f.file_name, count(e.id) AS n, min(e.source_ref) AS sample_ref FROM source_files f"
             " JOIN exercises e ON e.source_file_id = f.id GROUP BY f.id ORDER BY f.file_name").fetchall()
         exports = conn.execute("SELECT count(*) AS n FROM exports").fetchone()["n"]
+        keywords = conn.execute(
+            f"SELECT k AS keyword, count(*) AS n FROM exercises, unnest(keywords) k WHERE {live}"
+            " GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 60").fetchall()
+        years = conn.execute(
+            f"SELECT exam_year AS code, count(*) AS n FROM exercises WHERE {live} AND exam_year IS NOT NULL"
+            " GROUP BY 1 ORDER BY 1 DESC").fetchall()
     return {
         "total": sum(v for k, v in statuses.items() if k not in ("duplicate", "rejected")),
         "statuses": [{"code": k, "label": STATUS_LABELS.get(k, k), "count": v} for k, v in statuses.items()],
@@ -77,7 +83,8 @@ def _meta() -> dict:
         "levels": [{"code": k, "label": LEVEL_LABELS.get(k, k), "count": levels.get(k, 0)}
                    for k in LEVEL_LABELS if levels.get(k)],
         "difficulties": [{"code": d, "count": diffs.get(d, 0)} for d in (1, 2, 3)],
-        "topics": topics, "sources": sources, "exports": exports,
+        "topics": topics, "sources": sources, "exports": exports, "keywords": keywords,
+        "years": [{"code": r["code"], "count": r["n"]} for r in years],
         "source_types": SOURCE_TYPE_LABELS, "status_labels": STATUS_LABELS, "level_labels": LEVEL_LABELS,
     }
 
@@ -97,6 +104,9 @@ def _search(qp) -> dict:
             require_topics=_strs(qp.getlist("topic")) or None,
             status=qp.get("status") or "any",
             source_file_id=_ints(qp.getlist("source")) or None,
+            keywords=_strs(qp.getlist("keyword")) or None,
+            exam_year=_ints(qp.getlist("year")) or None,
+            exam_season=_strs(qp.getlist("season")) or None,
             limit=int(qp.get("limit", 24)), offset=int(qp.get("offset", 0)),
             include_text=True,
         )

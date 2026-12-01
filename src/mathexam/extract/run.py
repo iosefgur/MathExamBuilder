@@ -19,6 +19,7 @@ from mathexam.db import connect
 from mathexam.extract import docx_native, images as img, latex, normalize, prompts
 from mathexam.extract.fixups import fix_result
 from mathexam.extract.schema import ExtractionResult, Exercise
+from mathexam.ingest.exam_date import date_keywords, merge_keywords, parse_exam_date
 from mathexam.ingest.hints import _school_year
 from mathexam.llm import (BudgetExceeded, ImagePart, OutputTruncated, Provider, ProviderUnavailable, TextPart,
                           get_provider)
@@ -78,7 +79,8 @@ def _native(provider: Provider, f: dict, doc: docx_native.NativeDoc) -> tuple[li
                 run_chunk(h, f"{label}, half {k}/2", depth + 1)
             return
         result = fix_result(result)
-        calls.append({**meta, "chunk": label, "images": len(ch.image_ids), "exercises": len(result.exercises)})
+        calls.append({**meta, "chunk": label, "images": len(ch.image_ids), "exercises": len(result.exercises),
+                      "exam_date": result.exam_date})
         items.extend(Item(ex, image_files=files, parts=[label]) for ex in result.exercises)
         answers.extend(result.answers)
         tail = ch.text[-TAIL_CHARS:]
@@ -117,7 +119,7 @@ def _vision(provider: Provider, f: dict, pages: list[Path],
                 run_batch([n])
             return
         result = fix_result(result)
-        calls.append({**meta, "pages": nums, "exercises": len(result.exercises)})
+        calls.append({**meta, "pages": nums, "exercises": len(result.exercises), "exam_date": result.exam_date})
         items.extend(Item(ex, page_files=page_files, parts=[label]) for ex in result.exercises)
         answers.extend(result.answers)
         if result.exercises:
@@ -144,8 +146,9 @@ def _merge_continuations(items: list[Item]) -> list[Item]:
             p.text = f"{p.text.rstrip()}\n{e.text.lstrip()}"
             p.sub_parts += e.sub_parts
             p.diagrams += e.diagrams
-            if e.solution_text:
-                p.solution_text = f"{p.solution_text or ''}\n{e.solution_text}".strip()
+            for k in ("solution_short", "solution_long"):
+                if getattr(e, k):
+                    setattr(p, k, f"{getattr(p, k) or ''}\n{getattr(e, k)}".strip())
             p.confidence = min(p.confidence, e.confidence)
             p.notes = "; ".join(x for x in (p.notes, e.notes) if x) or None
             prev.parts += it.parts
@@ -187,10 +190,47 @@ def _attach_answers(items: list[Item], answers: list) -> int:
     for a in answers:
         targets = by_no.get(str(a.question_no).strip(), [])
         # only fill gaps: an answer printed next to the question is more reliable than a separate answers section
-        if len(targets) == 1 and a.text and not targets[0].ex.solution_text:
-            targets[0].ex.solution_text = a.text
-            attached += 1
+        if len(targets) != 1:
+            continue
+        ex, used = targets[0].ex, False
+        if a.short and not ex.solution_short:
+            ex.solution_short, used = a.short, True
+        if a.long and not ex.solution_long:
+            ex.solution_long, used = a.long, True
+        attached += used
     return attached
+
+
+def _shared_images(items: list[Item]) -> dict[int, list[str]]:
+    """Native route: an image referenced by more than one exercise -> review notes per item index."""
+    users: dict[int, list[int]] = {}
+    for k, it in enumerate(items):
+        for i in {d.image_id for d in it.ex.diagrams if d.image_id is not None}:
+            users.setdefault(i, []).append(k)
+    notes: dict[int, list[str]] = {}
+    for i, ks in users.items():
+        if len(ks) > 1:
+            qs = ", ".join(items[k].ex.source_question_no or f"#{k + 1}" for k in ks)
+            for k in ks:
+                notes.setdefault(k, []).append(f"image [IMG {i}] is assigned to several questions ({qs}): "
+                                               "check which one it belongs to")
+    return notes
+
+
+DATE_LABELS = ("מועד הבחינה", "תאריך הבחינה")
+
+
+def document_date(doc: docx_native.NativeDoc | None, calls: list[dict], hints: dict) -> dict | None:
+    """The document's exam session: an explicit 'מועד הבחינה: ...' line in the Word text, else the line the
+    LLM copied from the document, else the date in the file/folder name."""
+    if doc is not None:
+        for line in docx_native.strip_markers(doc.markdown).splitlines():
+            if any(lbl in line for lbl in DATE_LABELS) and (d := parse_exam_date(line)):
+                return d
+    for c in calls:
+        if d := parse_exam_date(c.get("exam_date")):
+            return d
+    return hints.get("exam_date")
 
 
 def _materialize_diagrams(it: Item, out_dir: Path, ordinal: int) -> tuple[list[dict], list[str]]:
@@ -228,19 +268,25 @@ def _store(conn, f: dict, items: list[Item], exam_meta: dict, diagram_dir: Path,
     shutil.rmtree(diagram_dir, ignore_errors=True)
 
     hints = f["hints"] or {}
+    doc_date = exam_meta.get("exam_date")
+    folder_kw = hints.get("keywords") or []
     ref_bagrut = normalize.load_ref_bagrut(conn)
     exam_code = normalize.bagrut(hints.get("bagrut_code"))
     exam_id = conn.execute(
-        "INSERT INTO exams (source_file_id, title, source_type, school_year, bagrut_code, grade, level, extraction_meta)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
+        "INSERT INTO exams (source_file_id, title, source_type, school_year, bagrut_code, grade, level, extraction_meta,"
+        "   exam_season, exam_moed, exam_year, keywords)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
         " ON CONFLICT (source_file_id) DO UPDATE SET title = EXCLUDED.title, source_type = EXCLUDED.source_type,"
         "   school_year = EXCLUDED.school_year, bagrut_code = EXCLUDED.bagrut_code, grade = EXCLUDED.grade,"
-        "   level = EXCLUDED.level, extraction_meta = EXCLUDED.extraction_meta RETURNING id",
+        "   level = EXCLUDED.level, extraction_meta = EXCLUDED.extraction_meta, exam_season = EXCLUDED.exam_season,"
+        "   exam_moed = EXCLUDED.exam_moed, exam_year = EXCLUDED.exam_year, keywords = EXCLUDED.keywords RETURNING id",
         (f["id"], exam_meta.get("title"), hints.get("source_type") if hints.get("source_type") in normalize.SOURCE_TYPES else None,
          hints.get("school_year"), exam_code, normalize.grade(hints.get("grade")),
          ref_bagrut[exam_code]["level"] if exam_code in ref_bagrut else normalize.level(hints.get("level")),
-         Jsonb(exam_meta)),
+         Jsonb(exam_meta), (doc_date or {}).get("season"), (doc_date or {}).get("moed"),
+         (doc_date or {}).get("year"), merge_keywords(folder_kw, date_keywords(doc_date))),
     ).fetchone()["id"]
+    shared = _shared_images(items) if exam_meta["route"] == "native" else {}
 
     stats = {"exercises": 0, "with_diagrams": 0, "needs_review": 0, "invalid_latex": 0}
     for ordinal, it in enumerate(items, start=1):
@@ -256,15 +302,18 @@ def _store(conn, f: dict, items: list[Item], exam_meta: dict, diagram_dir: Path,
         if exam_meta.get("degraded_source"):
             reasons.append("degraded source (scrambled PDF-to-Word conversion): check the wording against the original")
         diagram_rows, problems = _materialize_diagrams(it, diagram_dir, ordinal)
-        reasons += problems
+        reasons += problems + shared.get(ordinal - 1, [])
+        ex_date = parse_exam_date(e.source_ref) or doc_date   # the exercise's own source line wins
         meta = {"route": exam_meta["route"], "parts": it.parts, "latex": check, "llm_notes": e.notes,
                 "confidence": e.confidence}
         ex_id = conn.execute(
             "INSERT INTO exercises (exam_id, source_file_id, ordinal, source_question_no, source_page,"
             "  hebrew_latex_text, plain_text, sub_points, grade, level, bagrut_code, domain, topics, difficulty,"
             "  diagram_count, status, needs_review, metadata_notes, extraction_method, extraction_confidence,"
-            "  source_ref, solution_text, total_points, extraction_meta)"
-            " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending_review',%s,%s,%s,%s,%s,%s,%s,%s)"
+            "  source_ref, solution_text, total_points, extraction_meta, exam_season, exam_year, keywords,"
+            "  solution_short)"
+            " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'pending_review',%s,%s,%s,%s,%s,%s,%s,%s,"
+            "  %s,%s,%s,%s)"
             " RETURNING id",
             (exam_id, f["id"], ordinal, e.source_question_no,
              next((d["source_page"] for d in diagram_rows if d["source_page"]), None),
@@ -272,7 +321,9 @@ def _store(conn, f: dict, items: list[Item], exam_meta: dict, diagram_dir: Path,
              fields["grade"], fields["level"], fields["bagrut_code"], fields["domain"], fields["topics"],
              fields["difficulty"], len(diagram_rows), bool(reasons), "; ".join(reasons) or None,
              "docx_native" if exam_meta["route"] == "native" else f"vision_{exam_meta['provider']}",
-             e.confidence, e.source_ref, e.solution_text, e.total_points, Jsonb(meta)),
+             e.confidence, e.source_ref, e.solution_long, e.total_points, Jsonb(meta),
+             (ex_date or {}).get("season"), (ex_date or {}).get("year"),
+             merge_keywords(folder_kw, date_keywords(ex_date)), e.solution_short),
         ).fetchone()["id"]
         for d in diagram_rows:
             conn.execute(
@@ -290,7 +341,7 @@ def _store(conn, f: dict, items: list[Item], exam_meta: dict, diagram_dir: Path,
 # ---------------------------------------------------------------- public API
 def _load_file(conn, file_id: int) -> dict:
     f = conn.execute(
-        "SELECT f.id, f.sha256, f.file_name, f.file_ext, f.staged_path, f.hints, f.status,"
+        "SELECT f.id, f.sha256, f.file_name, f.file_ext, f.staged_path, f.hints, f.status, f.solution_for,"
         "       (SELECT rel_path FROM source_file_locations l WHERE l.source_file_id = f.id ORDER BY l.id LIMIT 1)"
         "       AS rel_path FROM source_files f WHERE f.id = %s", (file_id,)).fetchone()
     if f is None:
@@ -314,6 +365,9 @@ def extract_file(file_id: int, *, route: str = "auto", force: bool = False,
     s = get_settings()
     with connect() as conn:
         f = _load_file(conn, file_id)
+    if f["solution_for"]:  # a solution file: attach its solutions to the exam instead of adding exercises
+        from mathexam.extract.solutions import extract_solutions
+        return extract_solutions(file_id, provider=provider, force=force)
     provider = provider or get_provider()
     work = s.data_dir / "work" / f["sha256"][:16]
     staged = Path(f["staged_path"])
@@ -343,9 +397,11 @@ def extract_file(file_id: int, *, route: str = "auto", force: bool = False,
                  "garble_score": doc.garble_score if doc else None,
                  "garble_detail": doc.garble_detail if doc else None,
                  "images": len(doc.images) if doc else None, "metafiles": doc.metafiles if doc else None,
-                 "title": None}
+                 "title": None, "exam_date": document_date(doc, calls, f["hints"] or {})}
     with connect() as conn:
         stats = _store(conn, f, items, exam_meta, s.data_dir / "diagrams" / f["sha256"][:16], force)
+        from mathexam.extract.solutions import reapply_cached
+        stats["solutions_reapplied"] = reapply_cached(conn, file_id)
         conn.commit()
     from mathexam.index import index_exercises
     try:  # local only (Ollama); if it fails, the worker's hourly pass catches up
@@ -381,13 +437,17 @@ def release_stale_claims() -> int:
 
 def process_staged(limit: int | None = None, file_ids: list[int] | None = None) -> dict:
     """Extract staged files one by one. Stops cleanly when the daily LLM budget runs out."""
+    from mathexam.extract.solutions import link_solution_files
     with connect() as conn:
-        sql = "SELECT id FROM source_files WHERE status = 'staged'"
+        link_solution_files(conn)  # solution files must never be extracted as exercises
+        # a solution file waits until its exam is extracted
+        sql = ("SELECT f.id FROM source_files f WHERE f.status = 'staged' AND (f.solution_for IS NULL OR EXISTS"
+               " (SELECT 1 FROM source_files t WHERE t.id = f.solution_for AND t.status = 'extracted'))")
         params: list = []
         if file_ids:
-            sql += " AND id = ANY(%s)"
+            sql += " AND f.id = ANY(%s)"
             params.append(file_ids)
-        sql += " ORDER BY priority, id" + (f" LIMIT {int(limit)}" if limit else "")
+        sql += " ORDER BY f.priority, f.id" + (f" LIMIT {int(limit)}" if limit else "")
         ids = [r["id"] for r in conn.execute(sql, params)]
     summary = {"files_extracted": 0, "exercises": 0, "needs_review": 0, "failed": 0, "deferred_budget": 0,
                "skipped_claimed": 0, "files": []}
@@ -399,7 +459,7 @@ def process_staged(limit: int | None = None, file_ids: list[int] | None = None) 
         try:
             r = extract_file(fid, provider=provider)
             log.info("extracted [%s] %s: %s exercises (%s flagged), route %s, %s request(s)", fid,
-                     r["file_name"], r["exercises"], r["needs_review"], r["route"], r["llm_calls"])
+                     r["file_name"], r.get("exercises"), r.get("needs_review"), r["route"], r["llm_calls"])
             summary["files_extracted"] += 1
             summary["exercises"] += r["exercises"]
             summary["needs_review"] += r["needs_review"]

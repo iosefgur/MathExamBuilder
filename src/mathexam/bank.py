@@ -21,7 +21,7 @@ log = logging.getLogger(__name__)
 METHODS = {"docx_native", "vision_gemini", "vision_claude", "vision_ollama", "manual"}
 KINDS = {"diagram", "graph", "table", "question_image", "other"}
 FIELDS = ("ordinal", "source_question_no", "source_page", "source_ref", "grade", "level", "bagrut_code", "domain",
-          "topics", "difficulty", "sub_points", "total_points", "solution_text")
+          "topics", "difficulty", "sub_points", "total_points", "solution_text", "solution_short")
 
 
 class UpsertError(ValueError):
@@ -86,7 +86,7 @@ def upsert_exercise(*, source_file_id: int, hebrew_latex_text: str, exercise_id:
                 "confidence": confidence}
         values = {
             **{k: merged[k] for k in ("ordinal", "source_question_no", "source_page", "source_ref", "total_points",
-                                      "solution_text")},
+                                      "solution_text", "solution_short")},
             **tags,
             "sub_points": Jsonb(sub_points) if sub_points is not None else None,
             "hebrew_latex_text": text, "plain_text": latex.plain_text(text),

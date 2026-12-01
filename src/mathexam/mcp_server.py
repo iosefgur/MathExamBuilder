@@ -222,7 +222,8 @@ def upsert_exercise_db(source_file_id: int, hebrew_latex_text: str, exercise_id:
                        level: str | None = None, bagrut_code: str | None = None, domain: str | None = None,
                        topics: list[str] | None = None, difficulty: int | None = None,
                        sub_points: list[dict] | None = None, total_points: int | None = None,
-                       solution_text: str | None = None, diagrams: list[dict] | None = None,
+                       solution_text: str | None = None, solution_short: str | None = None,
+                       diagrams: list[dict] | None = None,
                        extraction_method: str = "vision_claude", confidence: float | None = None,
                        notes: str | None = None) -> dict:
     """Save one exercise you transcribed or corrected yourself, as pending_review.
@@ -231,6 +232,7 @@ def upsert_exercise_db(source_file_id: int, hebrew_latex_text: str, exercise_id:
     Fields left out keep their stored value on replace. Tags are normalized to the israeli-math-curriculum
     codes (a questionnaire code sets the level and, for 35371/35372, the grade); unknown values are flagged.
     sub_points: [{"label": "א", "points": 8}, ...].
+    solution_text: the long solution (explanation ending with the final values); solution_short: final values only.
     diagrams: [{"file_path": "/data/...png" (from crop_diagram_image), "source_page": 2,
                 "bbox": [ymin, xmin, ymax, xmax] 0-1000, "kind": "diagram|graph|table|question_image|other"}].
                 Given → replaces the exercise's diagrams; omitted → unchanged.
@@ -242,7 +244,7 @@ def upsert_exercise_db(source_file_id: int, hebrew_latex_text: str, exercise_id:
         "source_question_no": source_question_no, "source_page": source_page, "source_ref": source_ref,
         "ordinal": ordinal, "grade": grade, "level": level, "bagrut_code": bagrut_code, "domain": domain,
         "topics": topics, "difficulty": difficulty, "sub_points": sub_points, "total_points": total_points,
-        "solution_text": solution_text}.items() if v is not None}
+        "solution_text": solution_text, "solution_short": solution_short}.items() if v is not None}
     try:
         return upsert_exercise(source_file_id=source_file_id, hebrew_latex_text=hebrew_latex_text,
                                exercise_id=exercise_id, diagrams=diagrams, extraction_method=extraction_method,
@@ -291,7 +293,8 @@ def get_exercise(exercise_id: int, include_source: bool = False) -> dict:
 @mcp.tool()
 def update_exercise(exercise_id: int, status: str | None = None, review_note: str | None = None,
                     duplicate_of: int | None = None, hebrew_latex_text: str | None = None,
-                    solution_text: str | None = None, source_question_no: str | None = None,
+                    solution_text: str | None = None, solution_short: str | None = None,
+                    source_question_no: str | None = None,
                     source_ref: str | None = None, total_points: int | None = None,
                     sub_points: list[dict] | None = None, grade: int | None = None, level: str | None = None,
                     bagrut_code: str | None = None, domain: str | None = None, topics: list[str] | None = None,
@@ -308,6 +311,7 @@ def update_exercise(exercise_id: int, status: str | None = None, review_note: st
     """
     from mathexam.review import update_exercise as _update
     changes = {"hebrew_latex_text": hebrew_latex_text, "solution_text": solution_text,
+               "solution_short": solution_short,
                "source_question_no": source_question_no, "source_ref": source_ref, "total_points": total_points,
                "sub_points": sub_points, "grade": grade, "level": level, "bagrut_code": bagrut_code,
                "domain": domain, "topics": topics, "difficulty": difficulty}
@@ -339,7 +343,8 @@ def compile_rtl_word_exam(exercise_ids: list[int], header_info: dict | None = No
       Stored sub-points are shown only when they add up to the question's points.
     output_path: a file name or path under /data/exports (default exam_YYYYMMDD_HHMM.docx). Existing files are
       never overwritten; a _2, _3... suffix is added.
-    options: answer_key (also write <name>_answers.docx from the stored solutions), version_b (also write
+    options: answer_key (also write <name>_answers.docx from the stored solutions; answer_key_form: both (default:
+      final answer, then the full solution) | short | long), version_b (also write
       <name>_B.docx with the questions shuffled; seed optional), one_per_page, allow_unapproved (draft with
       exercises not yet approved), preview (render the first pages to PNG for checking; open with Read).
     Returns container and Windows paths of every file, the number of equations and how many failed to convert
@@ -359,7 +364,9 @@ def hybrid_exercise_search(query_text: str = "", grade: int | str | None = None,
                            difficulty: int | list[int] | None = None, has_diagram: bool | None = None,
                            topics: list[str] | None = None, status: str = "approved",
                            source_type: str | list[str] | None = None, exclude_ids: list[int] | None = None,
-                           limit: int = 15, offset: int = 0) -> dict:
+                           limit: int = 15, offset: int = 0, keywords: str | list[str] | None = None,
+                           exam_year: int | list[int] | None = None,
+                           exam_season: str | list[str] | None = None) -> dict:
     """Search the exercise bank: hard filters, then a ranking of the query text by meaning (bge-m3 vectors),
     text similarity, word match and topic tags, fused with RRF.
 
@@ -368,6 +375,9 @@ def hybrid_exercise_search(query_text: str = "", grade: int | str | None = None,
       level U3/U4/U5/MS_A..., domain (code or Hebrew name, e.g. ["LP","SPACE"]), bagrut_code, difficulty 1-3,
       has_diagram, source_type (EXAM/MOCK/BAGRUT/WORKSHEET/COLLECTION/TEACHING), exclude_ids.
     topics: topic tags to rank higher (soft, not a filter).
+    keywords: library folder names or date keywords the exercise must carry (any of; partial match), e.g.
+      "שאלון 173", "בגרויות 172", "קיץ 2023". exam_year: civil year of the exam session (e.g. 2023; תשפ"ג = 2023).
+      exam_season: קיץ / חורף (or summer / winter).
     status: approved (default; only these compile into a real exam) | pending_review | needs_reextract | any.
     Returns the filters as understood, total_filtered (rows passing the filters), matched, and results with
     id, tags, difficulty, diagram count, sub-question count, source, a text snippet and which rankings matched.
@@ -377,7 +387,8 @@ def hybrid_exercise_search(query_text: str = "", grade: int | str | None = None,
     from mathexam.search import hybrid_exercise_search as _search
     try:
         return _search(query_text, grade, level, domain, bagrut_code, difficulty, has_diagram, topics, status,
-                       source_type, exclude_ids, limit, offset)
+                       source_type, exclude_ids, limit, offset, keywords=keywords, exam_year=exam_year,
+                       exam_season=exam_season)
     except SearchError as e:
         return {"error": str(e)}
 

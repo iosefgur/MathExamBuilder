@@ -337,13 +337,14 @@ def _question_heading(ctx: _Ctx, n: int, points: int | None):
 
 # ------------------------------------------------------------------ public API
 def build_exam_docx(questions: list[dict], header: dict, output_path: str | Path, answer_key: bool = False,
-                    one_per_page: bool = False) -> RenderStats:
+                    one_per_page: bool = False, answer_key_form: str = "both") -> RenderStats:
     """Write one exam file.
 
     questions: ordered dicts with hebrew_latex_text, points (int|None), sub_points ({label: pts}|None),
-      diagrams ([{file_path, width_px, height_px}]), solution_text, id.
+      diagrams ([{file_path, width_px, height_px}]), solution_short, solution_text (long), id.
     header: title, school, grade, date, duration, instructions (str with newlines or list), closing.
     answer_key: write the solutions file instead (question text is not repeated).
+    answer_key_form: both (final answer, then the full solution) | short (final values) | long (full solution).
     """
     stats = RenderStats()
     doc = _new_document()
@@ -362,8 +363,18 @@ def build_exam_docx(questions: list[dict], header: dict, output_path: str | Path
             doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
         _question_heading(ctx, n, q.get("points"))
         if answer_key:
-            sol = (q.get("solution_text") or "").strip()
-            render_text(ctx, sol if sol else "(אין פתרון במאגר לשאלה זו)")
+            short = (q.get("solution_short") or "").strip() if answer_key_form in ("both", "short") else ""
+            long_ = (q.get("solution_text") or "").strip() if answer_key_form in ("both", "long") else ""
+            if not short and not long_:  # fall back to whichever form exists
+                short = (q.get("solution_short") or "").strip()
+                long_ = "" if short else (q.get("solution_text") or "").strip()
+            if short and long_:
+                _add_text(ctx, _bidi(doc.add_paragraph()), "תשובה סופית:", bold=True)
+                render_text(ctx, short)
+                _add_text(ctx, _bidi(doc.add_paragraph()), "פתרון מלא:", bold=True)
+                render_text(ctx, long_)
+            else:
+                render_text(ctx, short or long_ or "(אין פתרון במאגר לשאלה זו)")
             continue
         def diagrams(q=q):
             for d in q.get("diagrams") or []:

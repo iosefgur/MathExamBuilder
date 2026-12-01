@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from pathlib import PurePosixPath
 
+from mathexam.ingest.exam_date import merge_keywords, parse_exam_date
+
 # 3-digit questionnaire numbers that get the '35' prefix, and old codes kept as they are.
 KNOWN3_PREFIXED = {"172", "173", "182", "183", "371", "372", "381", "382",
                    "471", "472", "481", "482", "571", "572", "581", "582"}
@@ -69,11 +71,19 @@ def _grade(text: str) -> int | None:
     return None
 
 
+IGNORED_FOLDERS = {"nas"}   # technical folders under the library root, not curriculum keywords
+
+
 def parse_hints(rel_path: str) -> dict:
-    """Parse hints from a POSIX rel_path such as '371/מתכונת 1 - שאלון 371.docx'."""
+    """Parse hints from a POSIX rel_path such as '371/מתכונת 1 - שאלון 371.docx'.
+
+    Besides the curriculum hints, `keywords` lists the folder names (e.g. "שאלון 173", "בגרויות 172"),
+    and `exam_date` the exam session found in the file or folder names (e.g. "בגרות חורף תשפג 2023").
+    """
     parts = list(PurePosixPath(rel_path).parts)
     if parts:
         parts[-1] = PurePosixPath(parts[-1]).stem  # drop the extension from the file name
+    folders = [p for p in parts[:-1] if p.lower() not in IGNORED_FOLDERS]
     hints: dict = {}
     candidates: list[str] = []
     for seg in parts:  # root → file: later segments override earlier ones
@@ -95,4 +105,10 @@ def parse_hints(rel_path: str) -> dict:
                 break
     if candidates:
         hints["bagrut_candidates"] = candidates
+    if keywords := merge_keywords(folders):
+        hints["keywords"] = keywords
+    for seg in reversed(parts):  # the file name first, then the closest folder
+        if d := parse_exam_date(seg):
+            hints["exam_date"] = d
+            break
     return hints

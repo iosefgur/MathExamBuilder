@@ -24,6 +24,7 @@ from mathexam.ingest import registry
 from mathexam.ingest.convert import NEEDS_DOCX, to_docx
 from mathexam.ingest.hints import parse_hints
 from mathexam.ingest.models import DiscoveredFile
+from mathexam.ingest.priority import COLLECTION_PRIORITY, default_priority
 from mathexam.ingest.rules import skip_reason
 from mathexam.ingest.sources import Source, resolve_source
 
@@ -79,9 +80,13 @@ def run(spec: str, *, dry_run: bool = False, retry_failed: bool = False, job_id:
                 progress(stats.as_dict())
         if not dry_run and stats.file_ids:
             ids = sorted(stats.file_ids)
-            if priority is not None:
-                conn.execute("UPDATE source_files SET priority = %s WHERE id = ANY(%s)", (priority, ids))
+            if priority is not None:  # large collections stay last
+                conn.execute("UPDATE source_files SET priority = %s WHERE id = ANY(%s) AND priority < %s",
+                             (priority, ids, COLLECTION_PRIORITY))
                 conn.commit()
+        if not dry_run:
+            from mathexam.extract.solutions import link_solution_files
+            stats.meta["solution_files"] = link_solution_files(conn)
     return {**stats.as_dict(), "file_ids": sorted(stats.file_ids)}
 
 
@@ -129,6 +134,8 @@ def _process(conn, source: Source, df: DiscoveredFile, staging: Path,
 
     file_id = registry.insert_file(conn, df, sha, parse_hints(df.rel_path), job_id, content_fp=fp)
     registry.upsert_location(conn, file_id, df)
+    if (prio := default_priority(df.rel_path)) is not None:
+        conn.execute("UPDATE source_files SET priority = %s WHERE id = %s", (prio, file_id))
     conn.commit()  # the file is registered even if staging fails below
     _stage(conn, source, df, file_id, sha, staging, path=path)
     return "new"

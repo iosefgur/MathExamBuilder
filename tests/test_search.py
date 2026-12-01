@@ -76,3 +76,21 @@ def test_default_is_approved_only(bank):
     word, ids = bank
     r = hybrid_exercise_search(word, grade=9, limit=50)
     assert not {ids["hit"], ids["dup"], ids["other"]} & {x["id"] for x in r["results"]}
+
+
+def test_keyword_year_and_season_filters(bank):
+    word, ids = bank
+    with connect() as conn:
+        conn.execute("UPDATE exercises SET keywords = %s, exam_season = 'קיץ', exam_year = 2023 WHERE id = %s",
+                     (["שאלון 173", "בגרויות 172", "קיץ 2023"], ids["other"]))
+        conn.commit()
+    got = lambda **kw: [x["id"] for x in hybrid_exercise_search("", status="pending_review", limit=50, **kw)["results"]]
+    assert got(keywords="בגרויות 172") == [ids["other"]]
+    assert got(keywords=["172"], exam_year=2023, exam_season="summer") == [ids["other"]]
+    assert ids["other"] not in got(keywords="בגרויות 172", exam_year=2022)
+    # a folder name in the query ranks by keyword like a topic tag
+    r = hybrid_exercise_search("שאלון 173", status="pending_review", limit=5)
+    assert r["results"][0]["id"] == ids["other"] and "topics" in r["results"][0]["matched_by"]
+    assert r["results"][0]["keywords"][0] == "שאלון 173"
+    with pytest.raises(SearchError):
+        build_filters(exam_year="תשפג")

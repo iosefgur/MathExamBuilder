@@ -9,7 +9,8 @@ from mathexam.ingest.models import DiscoveredFile
 SUPPORTED_EXT = {".docx", ".doc", ".rtf", ".pdf", ".png", ".jpg", ".jpeg", ".jfif"}
 WORD_EXT = {".docx", ".doc", ".rtf"}
 SYSTEM_NAMES = {"thumbs.db", "desktop.ini", ".ds_store"}
-EXCLUDED_FOLDERS = {"nushaot"}            # formula sheets, not exercises
+EXCLUDED_FOLDERS = {"nushaot",            # formula sheets, not exercises
+                    "old_library"}        # retired sources: kept only for analysis, never converted
 RUSSIAN = re.compile(r"רוסית|[Ѐ-ӿ]")
 
 

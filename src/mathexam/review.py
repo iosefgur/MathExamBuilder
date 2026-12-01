@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 
 STATUSES = {"pending_review", "approved", "needs_reextract", "duplicate", "rejected"}
 TAG_FIELDS = ("grade", "level", "bagrut_code", "domain", "topics", "difficulty")
-TEXT_FIELDS = ("hebrew_latex_text", "solution_text", "source_question_no", "source_ref", "total_points",
+TEXT_FIELDS = ("hebrew_latex_text", "solution_text", "solution_short", "source_question_no", "source_ref", "total_points",
                "sub_points")
 FILTERS = {
     "all": "true",

@@ -31,7 +31,14 @@ def fix_latex_escapes(s: str | None) -> str | None:
 def fix_result(r: ExtractionResult) -> ExtractionResult:
     for e in r.exercises:
         e.text = fix_latex_escapes(e.text) or ""
-        e.solution_text = fix_latex_escapes(e.solution_text)
+        e.solution_short = fix_latex_escapes(e.solution_short)
+        e.solution_long = fix_latex_escapes(e.solution_long)
     for a in r.answers:
-        a.text = fix_latex_escapes(a.text) or ""
+        fix_answer(a)
     return r
+
+
+def fix_answer(a):
+    a.short = fix_latex_escapes(a.short)
+    a.long = fix_latex_escapes(a.long)
+    return a
